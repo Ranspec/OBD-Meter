@@ -1,0 +1,443 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A0A0A0A0A0A0A0A0A0A00024 /* OBDMeterLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A0A0A0A0A0A0A0A0A0A00018 /* OBDMeterLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A0A0A0A0A0A0A0A0A0A00026 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A0A0A0A0A0A0A0A0A0A00009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0A0A0A0A0A0A0A0A0A0001C;
+			remoteInfo = OBDMeterLive;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A0A0A0A0A0A0A0A0A0A00023 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A0A0A0A0A0A0A0A0A0A00024 /* OBDMeterLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A0A0A0A0A0A0A0A0A0A00001 /* OBDMeter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OBDMeter.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0A0A0A0A0A0A0A0A0A00016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00017 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		A0A0A0A0A0A0A0A0A0A00018 /* OBDMeterLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OBDMeterLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0A0A0A0A0A0A0A0A0A00019 /* LiveInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LiveInfo.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A0A0A0A0A0A0A0A0A0A00002 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		A0A0A0A0A0A0A0A0A0A0001A /* Live */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Live;
+			sourceTree = "<group>";
+		};
+		A0A0A0A0A0A0A0A0A0A0001B /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A0A0A0A0A0A0A0A0A0A00003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0A0A0A0A0A0A0A0A0A0001E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A0A0A0A0A0A0A0A0A0A00004 = {
+			isa = PBXGroup;
+			children = (
+				A0A0A0A0A0A0A0A0A0A00017 /* README.md */,
+				A0A0A0A0A0A0A0A0A0A00016 /* Info.plist */,
+				A0A0A0A0A0A0A0A0A0A00019 /* LiveInfo.plist */,
+				A0A0A0A0A0A0A0A0A0A00002 /* App */,
+				A0A0A0A0A0A0A0A0A0A0001B /* Shared */,
+				A0A0A0A0A0A0A0A0A0A0001A /* Live */,
+				A0A0A0A0A0A0A0A0A0A00005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A0A0A0A0A0A0A0A0A0A00005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A0A0A0A0A0A0A0A0A0A00001 /* OBDMeter.app */,
+				A0A0A0A0A0A0A0A0A0A00018 /* OBDMeterLive.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A0A0A0A0A0A0A0A0A0A00006 /* OBDMeter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0A0A0A0A0A0A0A0A0A00010 /* Build configuration list for PBXNativeTarget "OBDMeter" */;
+			buildPhases = (
+				A0A0A0A0A0A0A0A0A0A00007 /* Sources */,
+				A0A0A0A0A0A0A0A0A0A00003 /* Frameworks */,
+				A0A0A0A0A0A0A0A0A0A00008 /* Resources */,
+				A0A0A0A0A0A0A0A0A0A00023 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A0A0A0A0A0A0A0A0A0A00025 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A0A0A0A0A0A0A0A0A0A00002 /* App */,
+				A0A0A0A0A0A0A0A0A0A0001B /* Shared */,
+			);
+			name = OBDMeter;
+			packageProductDependencies = (
+			);
+			productName = OBDMeter;
+			productReference = A0A0A0A0A0A0A0A0A0A00001 /* OBDMeter.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A0A0A0A0A0A0A0A0A0A0001C /* OBDMeterLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0A0A0A0A0A0A0A0A0A00020 /* Build configuration list for PBXNativeTarget "OBDMeterLive" */;
+			buildPhases = (
+				A0A0A0A0A0A0A0A0A0A0001D /* Sources */,
+				A0A0A0A0A0A0A0A0A0A0001E /* Frameworks */,
+				A0A0A0A0A0A0A0A0A0A0001F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A0A0A0A0A0A0A0A0A0A0001A /* Live */,
+				A0A0A0A0A0A0A0A0A0A0001B /* Shared */,
+			);
+			name = OBDMeterLive;
+			packageProductDependencies = (
+			);
+			productName = OBDMeterLive;
+			productReference = A0A0A0A0A0A0A0A0A0A00018 /* OBDMeterLive.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A0A0A0A0A0A0A0A0A0A00009 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					A0A0A0A0A0A0A0A0A0A00006 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					A0A0A0A0A0A0A0A0A0A0001C = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = A0A0A0A0A0A0A0A0A0A00013 /* Build configuration list for PBXProject "OBDMeter" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A0A0A0A0A0A0A0A0A0A00004;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A0A0A0A0A0A0A0A0A0A00005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A0A0A0A0A0A0A0A0A0A00006 /* OBDMeter */,
+				A0A0A0A0A0A0A0A0A0A0001C /* OBDMeterLive */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A0A0A0A0A0A0A0A0A0A00008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0A0A0A0A0A0A0A0A0A0001F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A0A0A0A0A0A0A0A0A0A00007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0A0A0A0A0A0A0A0A0A0001D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A0A0A0A0A0A0A0A0A0A00025 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0A0A0A0A0A0A0A0A0A0001C /* OBDMeterLive */;
+			targetProxy = A0A0A0A0A0A0A0A0A0A00026 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A0A0A0A0A0A0A0A0A0A00011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "OBD Meter";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connects to the OBD Bluetooth adapter to read and record vehicle data.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.obdmeter.recorder.k7q2;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A0A0A0A0A0A0A0A0A0A00012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "OBD Meter";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connects to the OBD Bluetooth adapter to read and record vehicle data.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.obdmeter.recorder.k7q2;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A0A0A0A0A0A0A0A0A0A00015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "OBD Meter";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.obdmeter.recorder.k7q2.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A0A0A0A0A0A0A0A0A0A00022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LiveInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "OBD Meter";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.obdmeter.recorder.k7q2.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A0A0A0A0A0A0A0A0A0A00010 /* Build configuration list for PBXNativeTarget "OBDMeter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0A0A0A0A0A0A0A0A0A00011 /* Debug */,
+				A0A0A0A0A0A0A0A0A0A00012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00013 /* Build configuration list for PBXProject "OBDMeter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0A0A0A0A0A0A0A0A0A00014 /* Debug */,
+				A0A0A0A0A0A0A0A0A0A00015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A0A0A0A0A0A0A0A0A0A00020 /* Build configuration list for PBXNativeTarget "OBDMeterLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0A0A0A0A0A0A0A0A0A00021 /* Debug */,
+				A0A0A0A0A0A0A0A0A0A00022 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A0A0A0A0A0A0A0A0A0A00009 /* Project object */;
+}

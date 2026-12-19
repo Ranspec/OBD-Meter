@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844" font-family="-apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue',Arial,sans-serif" role="img" aria-label="Main screen of OBD Meter, drawn with sample values">
+<defs>
+<linearGradient id="clt"><stop offset="0.000" stop-color="#5294ff"/><stop offset="0.417" stop-color="#33ccdb"/><stop offset="0.583" stop-color="#47db6b"/><stop offset="0.833" stop-color="#47db6b"/><stop offset="0.917" stop-color="#ff9e1f"/><stop offset="1.000" stop-color="#ff453b"/></linearGradient>
+<linearGradient id="atf"><stop offset="0.000" stop-color="#5294ff"/><stop offset="0.316" stop-color="#33ccdb"/><stop offset="0.474" stop-color="#47db6b"/><stop offset="0.789" stop-color="#47db6b"/><stop offset="0.895" stop-color="#ff9e1f"/><stop offset="1.000" stop-color="#ff453b"/></linearGradient>
+</defs>
+<rect width="390" height="844" rx="44" fill="#050608"/>
+<text x="40" y="35" font-size="16" font-weight="600" fill="#eceef1" text-anchor="start">9:41</text>
+<circle cx="18" cy="63" r="4" fill="#34c759"/>
+<text x="30" y="68" font-size="13" font-weight="500" fill="#8d939c" text-anchor="start" letter-spacing="0.5">OBD</text>
+<text x="376" y="68" font-size="13" font-weight="500" fill="#8d939c" text-anchor="end" letter-spacing="0.5">2.0 Hz</text>
+<rect x="14" y="82" width="362" height="276" rx="18" fill="#111317" stroke="#1d2026"/>
+<text x="360" y="115" font-size="22" font-weight="600" fill="#34c759" text-anchor="end">14.1 V</text>
+<text x="120" y="282" font-size="146" font-weight="500" fill="#34c759" text-anchor="middle">D</text>
+<rect x="201" y="141" width="138" height="172" rx="24" fill="none" stroke="#eceef1" stroke-width="4"/>
+<text x="270" y="279" font-size="146" font-weight="500" fill="#eceef1" text-anchor="middle">4</text>
+<rect x="14" y="366" width="362" height="100" rx="18" fill="#111317" stroke="#1d2026"/>
+<text x="30" y="412" font-size="22" font-weight="600" fill="#eceef1" text-anchor="start" letter-spacing="1.5">CLT</text>
+<text x="331" y="413" font-size="40" font-weight="600" fill="#47db6b" text-anchor="end">91</text>
+<text x="336" y="413" font-size="18" font-weight="500" fill="#8d939c" text-anchor="start">°C</text>
+<rect x="30" y="439" width="330" height="8" rx="4" fill="url(#clt)"/>
+<circle cx="260.0" cy="443" r="9" fill="#fff" stroke="#050608" stroke-width="3"/>
+<rect x="14" y="474" width="362" height="100" rx="18" fill="#111317" stroke="#1d2026"/>
+<text x="30" y="520" font-size="22" font-weight="600" fill="#eceef1" text-anchor="start" letter-spacing="1.5">ATF</text>
+<text x="331" y="521" font-size="40" font-weight="600" fill="#47db6b" text-anchor="end">86</text>
+<text x="336" y="521" font-size="18" font-weight="500" fill="#8d939c" text-anchor="start">°C</text>
+<rect x="30" y="547" width="330" height="8" rx="4" fill="url(#atf)"/>
+<circle cx="255.8" cy="551" r="9" fill="#fff" stroke="#050608" stroke-width="3"/>
+<rect x="14" y="582" width="362" height="136" rx="18" fill="#111317" stroke="#1d2026"/>
+<text x="30" y="628" font-size="22" font-weight="600" fill="#eceef1" text-anchor="start" letter-spacing="1.5">FUEL</text>
+<text x="288" y="629" font-size="40" font-weight="600" fill="#eceef1" text-anchor="end">57</text>
+<text x="292" y="629" font-size="18" font-weight="500" fill="#8d939c" text-anchor="start">L</text>
+<text x="344" y="629" font-size="24" font-weight="600" fill="#8d939c" text-anchor="end">+8</text>
+<text x="349" y="629" font-size="18" font-weight="500" fill="#8d939c" text-anchor="start">L</text>
+<rect x="30.0" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="53.9" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="77.7" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="101.6" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="125.4" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="149.3" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="173.1" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="197.0" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="220.9" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="244.7" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="268.6" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="292.4" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="316.3" y="648" width="19.9" height="12" rx="3" fill="#eceef1"/>
+<rect x="340.1" y="648" width="19.9" height="12" rx="3" fill="#23262c"/>
+<text x="30" y="698" font-size="24" font-weight="600" fill="#eceef1" text-anchor="start">11.4</text>
+<text x="88" y="698" font-size="24" font-weight="600" fill="#5aa9ff" text-anchor="start">[ 12.0 ]</text>
+<text x="174" y="698" font-size="11" font-weight="500" fill="#8d939c" text-anchor="start">L/100</text>
+<text x="341" y="698" font-size="24" font-weight="600" text-anchor="end" fill="#5aa9ff">470<tspan fill-opacity=".65">+70</tspan></text>
+<text x="345" y="698" font-size="11" font-weight="500" fill="#8d939c" text-anchor="start">km</text>
+<rect x="14" y="730" width="234" height="54" rx="16" fill="#c9302c"/><circle cx="76" cy="757" r="6" fill="#fff"/>
+<text x="92" y="763.5" font-size="18" font-weight="600" fill="#fff" text-anchor="start" letter-spacing="1">REC 0:12:34</text>
+<rect x="258" y="730" width="54" height="54" rx="16" fill="#1d2026"/>
+<rect x="322" y="730" width="54" height="54" rx="16" fill="#1d2026"/>
+<g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M285 760v-15M280 749.500l5-5 5 5M279 753h-2v13h16v-13h-2"/></g>
+<g fill="#fff"><circle cx="341" cy="757" r="2.300"/><circle cx="349" cy="757" r="2.300"/><circle cx="357" cy="757" r="2.300"/></g></svg>

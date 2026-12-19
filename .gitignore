@@ -1,0 +1,9 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+__pycache__/
+
+# Your own recordings and app state (tools/phone-sync.sh puts them here)
+data/
+private/
