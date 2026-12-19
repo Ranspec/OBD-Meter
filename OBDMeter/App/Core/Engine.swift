@@ -154,6 +154,13 @@ final class VehicleEngine: @unchecked Sendable {
     /// When the last record of a start ended, and whether it saw the engine catch.
     var captureEnded = -Double.infinity
     var captureSawRunning = false
+    /// Every start the app has recorded, with its verdict (`StartLog`, saved as starts.json).
+    var startLog: StartLog
+    /// The engine computer's record of the start (7E0 21 37) is due at this moment (link clock), for the start
+    /// logged at `startBlockFor`. `startBlockRefused`: the car refused it on this connection.
+    var startBlockDue: Double?
+    var startBlockFor: Date?
+    var startBlockRefused = false
     /// A record of a start goes on this long after the engine has caught, and lasts this long at most.
     static let captureTail = 2.0
     static let captureMax = 10.0
@@ -231,6 +238,7 @@ final class VehicleEngine: @unchecked Sendable {
         self.gearEstimator = store?.loadGear() ?? GearEstimator()
         self.economy = store?.loadEconomy() ?? FuelEconomy()
         self.misfires = store?.loadMisfires() ?? MisfireLog()
+        self.startLog = store?.loadStartLog() ?? StartLog()
         state.misfires = misfires
         updateFuelState()
     }
@@ -451,6 +459,7 @@ final class VehicleEngine: @unchecked Sendable {
         gear22ItemID = plan.gear22?.id
         runTimeIDs = (plan.items + plan.realtime).filter { $0.ecu == .engine && ($0.mode01PIDs?.contains(Catalog.runTimePID) ?? false) }.map(\.id)
         runTimeGivenUp = false
+        startBlockRefused = false
         combinedItemID = plan.realtime.first { $0.ecu == .engine && $0.command == PlanBuilder.combinedCommand }?.id
         combinedFails = 0
         injectionPrimary = plan.realtime.contains { $0.ecu == .engine && ($0.command == "213C" || $0.command == PlanBuilder.combinedCommand) }
@@ -535,6 +544,7 @@ final class VehicleEngine: @unchecked Sendable {
                     continue
                 }
             }
+            if let due = startBlockDue, link.now() >= due { await readStartBlock() }
             switch sched.next(now: link.now(), header: header) {
             case .wait(let dt):
                 await link.sleep(min(dt, sawStill ? Self.watchInterval : 0.25))
@@ -556,6 +566,7 @@ final class VehicleEngine: @unchecked Sendable {
                 event("No answer from the car (engine switched off?), probing every 2 s for now")
                 misfireDriveEnded()
                 engineStartWall = nil
+                startBlockDue = nil
             }
             periodic(sched)
         }

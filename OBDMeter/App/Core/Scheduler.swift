@@ -327,6 +327,11 @@ final class Scheduler {
         if let r = realtime.firstIndex(where: { $0.item.id == id }) { realtime[r].disabled = true }
     }
 
+    /// Whether this realtime read is in the plan and has not been disabled.
+    func realtimeEnabled(_ id: String) -> Bool {
+        realtime.contains { $0.item.id == id && !$0.disabled }
+    }
+
     /// Changes how often a realtime read runs while moving (every `stride`-th turn).
     func setStride(_ id: String, _ stride: Int) {
         if let r = realtime.firstIndex(where: { $0.item.id == id }) { realtime[r].item.stride = stride }

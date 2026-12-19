@@ -51,6 +51,12 @@ final class ELMEmulator {
     var cranking: (Double) -> Bool = { _ in false }
     /// The ECUs do not answer (the engine computer still starting up) although the ignition is on.
     var silent: (Double) -> Bool = { _ in false }
+    /// The engine speed right after a start, where a test wants something else than idle at once (nil: no
+    /// value at this moment). `startFlare` gives the shapes seen on the car.
+    var startShape: ((Double) -> Double?)?
+    /// How long the car stood before the emulator's time 0 (the engine-off time 7E0 21 37 gives for a start
+    /// with nothing before it).
+    var offBefore = 9 * 3600.0
     /// Seconds since the engine was started (01 1F), where a test wants something else than what the hooks
     /// above give (nil).
     var runTime: ((Double) -> Double)?
@@ -223,6 +229,7 @@ final class ELMEmulator {
         }
         if engineStopped(t) { rpm = 0 }
         if cranking(t) { rpm = 220 }
+        if let r = startShape?(t) { rpm = r }
         let load = Self.load(speed: speed, accelerating: p.accelerating, braking: p.braking)
         return CarState(speed: speed, rpm: rpm, gear: gear, lockup: lockup, shift: shift,
                         oil: 85 + 3 * sin(t / 100), coolant: coolantTemp?(t) ?? 90 + sin(t / 60),
@@ -528,9 +535,15 @@ final class ELMEmulator {
                 data = [UInt8(Int(t) & 0xFF), 0x10, 0x20, 0x30]
                 if let g = grow0B, t >= g { data += [0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xA0, 0xB0] }
             case 0x37:
-                // 17 bytes; byte 16: 0x80 immobiliser OK, 0x40 fuel cut, 0x04 closed-throttle contact.
                 data = Self.block(0x7E0, lid, length: 17)
                 data[15] = 0x80 | (s.fuelStatus == 4 ? 0x40 : 0) | (s.pedal == 0 ? 0x04 : 0)
+                let last = lastStart(before: t)
+                let c = car(at: last.at).coolant
+                data[0] = UInt8(max(0, min(255, ((c + 40) * 850 / 531).rounded())))
+                data[1] = UInt8(max(0, min(255, ((Self.intakeAir + 40) * 8 / 5).rounded())))
+                let steps = min(254, Int(last.stood / 600))
+                data[10] = UInt8(steps >> 8)
+                data[11] = UInt8(steps & 0xFF)
             case 0x22:
                 // ATF temperature, flags, gear − 1 (0 while not in D), output-shaft and turbine speed ÷ 50.
                 func q(_ v: Double) -> UInt8 { UInt8(max(0, min(255, (v / 50).rounded()))) }
@@ -591,6 +604,51 @@ final class ELMEmulator {
         return out.count > 1 ? out : nil
     }
 
+    /// The intake air temperature (01 0F), °C.
+    static let intakeAir = 30.0
+
+    /// The last start at or before `t`: when the engine caught, and how long it had been off before (the stretch
+    /// standing before it; `offBefore` added when that goes back to time 0). Looked for in steps of 0.25 s,
+    /// at most an hour back for the run and the stand each.
+    func lastStart(before t: Double) -> (at: Double, stood: Double) {
+        func standing(_ x: Double) -> Bool { engineOff(x) || engineStopped(x) || cranking(x) }
+        let step = 0.25, reach = 3600.0
+        var s = t
+        while s > 0, t - s < reach, standing(s) { s -= step }
+        if s <= 0 || standing(s) { return (0, offBefore) }       // no run yet
+        while s > 0, t - s < 2 * reach, !standing(s) { s -= step }
+        if s <= 0 { return (0, offBefore) }                      // running since time 0
+        let caught = s + step
+        while s > 0, caught - s < reach, standing(s) { s -= step }
+        return (caught, caught - max(0, s) + (s <= 0 ? offBefore : 0))
+    }
+
+    /// The engine speed after the starter lets go, like the starts recorded on the car: `crankEnd` is when the
+    /// cranking ends. Normal: 560 rpm at once, 900 rpm within 0.15 s, 1300 rpm at 1 s, idle after 6 s. Rough
+    /// (`fallBack`): up to 500 rpm, back to 330 rpm for 0.2 s, and 900 rpm only after 0.85 s.
+    static func startFlare(crankEnd: Double, fallBack: Bool = false) -> (Double) -> Double? {
+        { t in
+            let u = t - crankEnd
+            guard u >= 0, u < 6 else { return nil }
+            func line(_ a: Double, _ b: Double, _ ra: Double, _ rb: Double) -> Double { ra + (rb - ra) * (u - a) / (b - a) }
+            if fallBack {
+                switch u {
+                case ..<0.15: return line(0, 0.15, 300, 500)
+                case ..<0.3: return line(0.15, 0.3, 500, 330)
+                case ..<0.45: return 330
+                case ..<0.85: return line(0.45, 0.85, 330, 920)
+                case ..<1.5: return line(0.85, 1.5, 920, 1100)
+                default: return line(1.5, 6, 1100, 680)
+                }
+            }
+            switch u {
+            case ..<0.15: return line(0, 0.15, 560, 950)
+            case ..<1.0: return line(0.15, 1.0, 950, 1300)
+            default: return line(1.0, 6, 1300, 680)
+            }
+        }
+    }
+
     /// Like the real engine computer: 0 while the engine stands (ignition off or on, or the starter turning),
     /// otherwise the seconds since it last caught.
     func engineRunTime(at t: Double) -> Double {
@@ -614,7 +672,7 @@ final class ELMEmulator {
         case 0x0C: return w(s.rpm * 4)
         case 0x0D: return [b(s.speed)]
         case 0x0E: return [b((12 + s.speed / 10 + 64) * 2)]
-        case 0x0F: return [b(30 + 40)]
+        case 0x0F: return [b(Self.intakeAir + 40)]
         case 0x10: return w((3 + s.load / 4) * 100)   // g/s × 100: the fuel model in fuelRate()
         case 0x11: return [b(s.throttle * 2.55)]
         case 0x13: return [0x33]

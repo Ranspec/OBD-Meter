@@ -463,4 +463,12 @@ final class RecordingStore: @unchecked Sendable {
     func saveMisfires(_ m: MisfireLog) { writeState(m, to: misfireURL) }
 
     func loadMisfires() -> MisfireLog? { readState(MisfireLog.self, from: misfireURL) }
+
+    // MARK: engine starts
+
+    var startLogURL: URL { support.appendingPathComponent("starts.json") }
+
+    func saveStartLog(_ l: StartLog) { writeState(l, to: startLogURL) }
+
+    func loadStartLog() -> StartLog? { readState(StartLog.self, from: startLogURL, accept: StartLog.canRead) }
 }
