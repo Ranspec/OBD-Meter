@@ -107,16 +107,16 @@ func linkTests() async {
             }
             if st.phase == .scanning { scanningAt.append(t) }
             // The main screen shows a result when it is new: `scan` was nil or unfinished in between.
-            if let r = st.scan?.result { if cleared { refused.append((t, r)) }; cleared = false } else { cleared = true }
+            if let r = st.scan?.result { if cleared { refused.append((t, r.title + ": " + (r.detail ?? ""))) }; cleared = false } else { cleared = true }
         }
         engine.stopAt = 2400
         await engine.runForever()
         for (a, r) in zip(asked, refused) { print("  asked at \(f1(a)) s, \(f1(r.t - a)) s later: \(r.text)") }
         check(refused.count == 6, "every request is answered on the screen, the same answer twice included (got \(refused.count) of 6)")
         check(zip(asked, refused).allSatisfy { $1.t - $0 >= 0 && $1.t - $0 < 10 }, "the answer comes within 10 s")
-        check(refused.map { $0.text.hasPrefix("SCAN NOT STARTED") } == [true, false, true, true, true, true] && refused.dropFirst().first?.text.hasPrefix("LISTEN NOT STARTED") == true,
+        check(refused.map { $0.text.hasPrefix("Scan not started") } == [true, false, true, true, true, true] && refused.dropFirst().first?.text.hasPrefix("Listen not started") == true,
               "the answer names what was asked for")
-        check(refused.prefix(5).allSatisfy { $0.text.contains("NO RESPONSE FROM THE CAR") } && refused.last?.text.contains("ADAPTER NOT READY") == true, "and why")
+        check(refused.prefix(5).allSatisfy { $0.text.contains("The car does not answer") } && refused.last?.text.contains("The adapter is not ready") == true, "and why")
         check(scanningAt.isEmpty && !engine.scanRequested && !engine.listenRequested, "no scan begins later by itself (\(scanningAt.count) states in scan)")
         check(sink.events.filter { $0.contains("not started: ") }.count == 6, "the refusals are in the recording")
         let live = sink.raws.filter { $0.cmd.hasPrefix("010C0D") && $0.data.hasPrefix("7E8") }
@@ -164,6 +164,18 @@ func linkTests() async {
         engine.stopAt = 660
         await engine.runForever()
         check(checked && behind && saved, "app closed while driving: the file was behind (\(behind)) and has everything after `saveBeforeExit` (\(saved))")
+    }
+
+    section("Which message the top line of the main screen shows")
+    do {
+        let mil = Notice("Check engine", level: .alarm), signing = Notice("App expires", level: .warning), storage = Notice("Storage", level: .warning)
+        let done = Notice("Scan finished"), refused = Notice("Scan not started", level: .warning)
+        func titles(_ s: [Notice], _ m: Notice?, _ fresh: Bool) -> [String] { Notice.ordered(s, message: m, fresh: fresh).map(\.title) }
+        check(titles([signing, storage, mil], nil, false) == ["Check engine", "App expires", "Storage"], "the most serious first, equal ones in the order given")
+        check(titles([signing, mil], done, true) == ["Scan finished", "Check engine", "App expires"], "a message that has just come up goes in front of everything")
+        check(titles([signing, mil], done, false) == ["Check engine", "App expires", "Scan finished"], "a few seconds later it takes its own place")
+        check(titles([signing, mil], refused, false) == ["Check engine", "Scan not started", "App expires"], "in front of the standing ones of the same level")
+        check(titles([], nil, true).isEmpty && titles([], done, false) == ["Scan finished"], "nothing to show; only the message")
     }
 
     section("The reason of a lost Bluetooth link in words")

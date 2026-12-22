@@ -5,9 +5,9 @@ func misfireTests() async {
     do {
         // The log on its own.
         var log = MisfireLog()
-        check(log.about(day: { _ in "x" }) == "Misfires: not read yet", "nothing read yet")
+        check(log.since == nil, "nothing read yet")
         var r = log.read(cylinder: 0, count: 0, wall: 1000, running: true)
-        check(r == MisfireLog.Read() && log.since == 1000 && log.about(day: { _ in "x" }) == "Misfires: none since x", "a count of 0 is a count")
+        check(r == MisfireLog.Read() && log.since == 1000 && MisfireLog.text(log.totals) == nil, "a count of 0 is a count")
         r = log.read(cylinder: 3, count: 2, wall: 1010, running: true)
         let again = log.read(cylinder: 3, count: 2, wall: 1020, running: true)
         let more = log.read(cylinder: 3, count: 3, wall: 1030, running: true)
@@ -115,8 +115,8 @@ func misfireTests() async {
               "one line per drive when the car stops answering")
         check(engine.misfires.totals == [0: 4, 3: 3, 6: 1], "the app's totals over both drives: cylinder 3 three times, cylinder 6 once (\(engine.misfires.totals))")
         check(store.loadMisfires()?.totals == engine.misfires.totals, "saved for the next time the app is opened")
-        check(engine.misfires.about(day: { _ in "1 Jan" }) == "Misfires since 1 Jan: cyl 3 ×3, cyl 6 ×1 (total 4); of these, this drive cyl 3 ×2 (total 2)",
-              "the About page's line (\(engine.misfires.about(day: { _ in "1 Jan" })))")
+        check(MisfireLog.text(engine.misfires.totals) == "cyl 3 ×3, cyl 6 ×1 (total 4)" && MisfireLog.text(engine.misfires.drive) == "cyl 3 ×2 (total 2)",
+              "the About page's lines (\(MisfireLog.text(engine.misfires.totals) ?? "none"); \(MisfireLog.text(engine.misfires.drive) ?? "none"))")
         // The six cylinder reads of a minute stay spread out after they were brought forward.
         let cyl = sink.raws.filter { $0.cmd.hasPrefix("06A") && $0.cmd != "06A1" && $0.t >= 140 && $0.t < 170 }.map(\.t).sorted()
         check(cyl.count >= 2 && cyl.count <= 4 && cyl.last! - cyl.first! > 5,

@@ -738,7 +738,7 @@ final class ELMEmulator {
 final class EmulatorTransport: ByteTransport, @unchecked Sendable {
     var onReceive: ((Data) -> Void)?
     var onLinkChange: ((Bool) -> Void)?
-    var onStatus: ((String) -> Void)?
+    var onStatus: ((Notice) -> Void)?
     var onEvent: ((String) -> Void)?
     private let q = DispatchQueue(label: "obdmeter.emulator")
     private var ready = false
@@ -754,10 +754,10 @@ final class EmulatorTransport: ByteTransport, @unchecked Sendable {
     var isLinkReady: Bool { q.sync { ready } }
 
     func start() {
-        onStatus?("CONNECTING SIMULATED ADAPTER…")
+        onStatus?(Notice("Connecting to simulated adapter…"))
         q.asyncAfter(deadline: .now() + 0.8) {
             self.ready = true
-            self.onStatus?("SIMULATED ADAPTER (NO BLUETOOTH IN SIMULATOR)")
+            self.onStatus?(Notice("Simulated adapter"))
             self.onLinkChange?(true)
         }
     }
@@ -768,11 +768,11 @@ final class EmulatorTransport: ByteTransport, @unchecked Sendable {
             self.pendingText = ""
             self.monitoring = false
             self.emulator.stuck = false
-            self.onStatus?("SIMULATED ADAPTER DISCONNECTED · RECONNECTING…")
+            self.onStatus?(Notice("Adapter disconnected, reconnecting…"))
             self.onLinkChange?(false)
             self.q.asyncAfter(deadline: .now() + 1) {
                 self.ready = true
-                self.onStatus?("SIMULATED ADAPTER (NO BLUETOOTH IN SIMULATOR)")
+                self.onStatus?(Notice("Simulated adapter"))
                 self.onLinkChange?(true)
             }
         }

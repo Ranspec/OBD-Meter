@@ -29,10 +29,16 @@ enum EnginePhase: Equatable {
 }
 
 struct ScanProgress: Equatable {
+    /// "Scanning" or "Listening".
+    var title: String
+    /// What is being asked right now.
     var stage: String
     var fraction: Double
-    var finished = false
-    var result: String?
+    /// Set once it is over (or was refused).
+    var result: Notice?
+
+    var finished: Bool { result != nil }
+    static func done(_ result: Notice) -> ScanProgress { ScanProgress(title: "", stage: "", fraction: 1, result: result) }
 }
 
 struct DashState: Equatable {
@@ -287,8 +293,8 @@ final class VehicleEngine: @unchecked Sendable {
         /// For the main screen.
         var shown: String {
             switch self {
-            case .adapterNotConnected: return "ADAPTER NOT READY"
-            case .carSilent: return "NO RESPONSE FROM THE CAR · SWITCH THE IGNITION ON AND TRY AGAIN"
+            case .adapterNotConnected: return "The adapter is not ready. Try again once it is connected."
+            case .carSilent: return "The car does not answer. Switch the ignition on and try again."
             }
         }
         /// For the recording.
@@ -313,8 +319,7 @@ final class VehicleEngine: @unchecked Sendable {
         // Without the result of an earlier scan first, so that the same refusal twice is shown twice.
         state.scan = nil
         event("\(what) not started: \(why.text)")
-        let shown = "\(what.uppercased()) NOT STARTED · \(why.shown)"
-        state.scan = ScanProgress(stage: shown, fraction: 1, finished: true, result: shown)
+        state.scan = .done(Notice("\(what) not started", detail: why.shown, level: .warning))
         publish(force: true)
     }
 

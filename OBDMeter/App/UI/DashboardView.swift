@@ -1,73 +1,58 @@
+import Combine
 import SwiftUI
 
-/// Main screen (portrait only). Everything on it is a short name or an abbreviation.
+/// Main screen (portrait only). The cards carry short names and abbreviations; messages are a few words in the top
+/// line with the rest behind a tap.
+/// This view does not observe the model (it only calls it): everything that changes with the readings is in the
+/// views below it, so the toolbar is not built anew several times a second under an open menu.
 struct DashboardView: View {
-    @EnvironmentObject var model: AppModel
+    let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     /// The open sheet or dialog. Kept in the view, not in AppModel: SwiftUI writes a presentation binding back while
     /// it updates the view (on dismiss), and a @Published property written then logs
     /// "Publishing changes from within view updates is not allowed".
     @State private var dialog: Dialog?
 
-    enum Dialog { case files, scan, listen, stop, about }
-
-    /// Launch argument "-previewFuel 9" (simulator): the fuel row shows that many litres instead of the estimate,
-    /// to look at the low-fuel colours and the blinking.
-    private static let previewFuel: Double? = {
-        let a = ProcessInfo.processInfo.arguments
-        guard let i = a.firstIndex(of: "-previewFuel"), i + 1 < a.count else { return nil }
-        return Double(a[i + 1])
-    }()
+    enum Dialog { case files, scan, listen, stop, about, notices, changeAdapter }
 
     private func shown(_ d: Dialog) -> Binding<Bool> {
         Binding(get: { dialog == d }, set: { if !$0 && dialog == d { dialog = nil } })
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            StatusLine()
-            Banners()
-            if let scan = model.dash.scan, !scan.finished { ScanBar(scan: scan) }
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let d = model.dash
-                let up = ProcessInfo.processInfo.systemUptime
-                VStack(spacing: 8) {
-                    GearCard(dash: d, uptime: up)
-                    TempRow(name: "CLT", reading: d.coolant, scale: .coolant, uptime: up)
-                    TempRow(name: "ATF", reading: d.atf, scale: .atf, uptime: up)
-                    FuelRow(reading: Self.previewFuel.map { Reading(value: $0, at: up) } ?? d.fuel,
-                            rangeL100: d.rangeL100, trip: d.tripL100, uptime: up)
-                }
+        NavigationStack {
+            VStack(spacing: 8) {
+                TopLine(dialog: $dialog)
+                Readings()
             }
-            ControlBar(open: { dialog = $0 })
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("OBD Meter")
+            .toolbar(.hidden, for: .navigationBar)
+            .toolbar { bottomBar }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .background(Palette.background.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .environmentObject(model)
         .sheet(isPresented: shown(.files)) { FilesView().environmentObject(model) }
-        .confirmationDialog("Scan vehicle", isPresented: shown(.scan), titleVisibility: .visible) {
+        .sheet(isPresented: shown(.about)) { AboutView().environmentObject(model) }
+        .sheet(isPresented: shown(.notices), onDismiss: { model.clearMessage() }) { NoticesView().environmentObject(model) }
+        .confirmationDialog("Scan vehicle?", isPresented: shown(.scan), titleVisibility: .visible) {
             Button("Start scan") { model.requestScan() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Asks every ECU for each data block it can return, to find out what this car actually has; recordings then follow the scan result. Only read requests are sent. Takes about 10 minutes; best done parked in P with the engine running. The dashboard pauses during the scan.")
+            Text("Finds every data block this car can return. Takes about 10 minutes; best in P with the engine running. The dashboard is paused meanwhile.")
         }
-        .confirmationDialog("Listen to bus", isPresented: shown(.listen), titleVisibility: .visible) {
+        .confirmationDialog("Listen to bus?", isPresented: shown(.listen), titleVisibility: .visible) {
             Button("Start listening") { model.requestListen() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Receive only: checks whether any of the car's own broadcast traffic reaches the diagnostic plug. Listens without a filter for 10 s, then to each ID heard, on its own, for half a second. Takes 10 s when the plug is silent, otherwise about 1 minute. Best done parked in P with the engine running. The dashboard pauses meanwhile. The result is saved as aurion-listen-….csv.")
+            Text("Checks whether the car's own traffic reaches the diagnostic plug. Takes up to about 1 minute; best in P with the engine running. The dashboard is paused meanwhile.")
         }
         .confirmationDialog("Stop recording?", isPresented: shown(.stop), titleVisibility: .visible) {
             Button("Stop recording", role: .destructive) { model.stopRecording() }
             Button("Keep recording", role: .cancel) {}
         }
-        .alert("About OBD Meter", isPresented: shown(.about)) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(aboutText)
-        }
+        .changeAdapterDialog(isPresented: shown(.changeAdapter)) { model.changeAdapter() }
         .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
         .task {
             if ProcessInfo.processInfo.arguments.contains("-showFiles") {
@@ -77,25 +62,56 @@ struct DashboardView: View {
         }
     }
 
-    private var aboutText: String {
-        let d = model.dash
-        var lines = ["Version \(AppVersion.text)"]
-        if let days = model.signingDaysLeft { lines.append(days < 1 ? "Signing expires today" : "Signing expires in \(days) day(s)") }
-        lines.append(d.economy.map { String(format: "Long-term %.1f L/100km (measured by the App over the last %.0f km)", $0, d.economyKm) }
-                     ?? String(format: "Long-term: %.0f L/100km for now; the App uses its own figure after %.0f km (so far %.0f km)",
-                               FuelEconomy.defaultL100, FuelEconomy.minKm, d.economyKm))
-        lines.append(d.lastFill.map { "Last refuel \(Self.day($0.at)) (\($0.full ? "float reading (C4) at its top stop, taken as full" : String(format: "to %.0f L", $0.to)))" }
-                     ?? "No refuel detected yet")
-        lines.append(d.misfires.about(day: Self.day))
-        return lines.joined(separator: "\n")
+    @ToolbarContentBuilder private var bottomBar: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) { RecordButton(model: model, dialog: $dialog) }
+        if #available(iOS 26, *) {
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+        } else {
+            ToolbarItem(placement: .bottomBar) { Spacer() }
+        }
+        ToolbarItemGroup(placement: .bottomBar) {
+            Button("Recordings", systemImage: "folder") { dialog = .files }
+            MoreMenu(dialog: $dialog)
+        }
     }
+}
 
-    static func day(_ t: Double) -> String { format(t, "d MMM HH:mm") }
-    private static func format(_ t: Double, _ f: String) -> String {
-        let d = DateFormatter()
-        d.locale = Locale(identifier: "en_US_POSIX")     // English month names whatever the phone's language
-        d.dateFormat = f
-        return d.string(from: Date(timeIntervalSince1970: t))
+extension View {
+    /// Forgetting the saved adapter is asked about first: it ends the connection at once.
+    func changeAdapterDialog(isPresented: Binding<Bool>, change: @escaping () -> Void) -> some View {
+        confirmationDialog("Change adapter?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Forget and search", role: .destructive, action: change)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The app disconnects from the saved adapter, forgets it and connects to one nearby.")
+        }
+    }
+}
+
+/// The four cards. Looked at every second, so that a reading that is no longer updated dims.
+private struct Readings: View {
+    @EnvironmentObject var model: AppModel
+
+    /// Launch argument "-previewFuel 9" (simulator): the fuel row shows that many litres instead of the estimate,
+    /// to look at the low-fuel colours and the blinking.
+    private static let previewFuel: Double? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-previewFuel"), i + 1 < a.count else { return nil }
+        return Double(a[i + 1])
+    }()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let d = model.dash
+            let up = ProcessInfo.processInfo.systemUptime
+            VStack(spacing: 8) {
+                GearCard(dash: d, uptime: up)
+                TempRow(name: "CLT", spoken: "Coolant temperature", reading: d.coolant, scale: .coolant, uptime: up)
+                TempRow(name: "ATF", spoken: "Transmission fluid temperature", reading: d.atf, scale: .atf, uptime: up)
+                FuelRow(reading: Self.previewFuel.map { Reading(value: $0, at: up) } ?? d.fuel,
+                        rangeL100: d.rangeL100, trip: d.tripL100, uptime: up)
+            }
+        }
     }
 }
 
@@ -106,13 +122,11 @@ enum Palette {
     static let text = Color(red: 0.925, green: 0.933, blue: 0.945)
     static let dim = Color(red: 0.553, green: 0.576, blue: 0.612)
     static let empty = Color(red: 0.137, green: 0.149, blue: 0.173)
-    static let control = Color(red: 0.114, green: 0.125, blue: 0.149)
     static let green = Color(red: 0.204, green: 0.78, blue: 0.349)
     static let yellow = Color(red: 1.0, green: 0.8, blue: 0.0)
     static let orange = Color(red: 1.0, green: 0.624, blue: 0.039)
     static let red = Color(red: 1.0, green: 0.271, blue: 0.227)
     static let blue = Color(red: 0.353, green: 0.663, blue: 1.0)
-    static let rec = Color(red: 0.788, green: 0.188, blue: 0.173)
 
     /// P blue, R orange, N white, D green, S red.
     static func selector(_ s: String?) -> Color {
@@ -148,12 +162,13 @@ private struct Card<Content: View>: View {
 /// minute (`alarm`): three short dips in brightness, see `Dash.blinkDimmed`.
 private struct Blink: ViewModifier {
     let level: AlertLevel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// When the value got to this level (or the screen appeared with it).
     @State private var since = Date()
 
     func body(content: Content) -> some View {
         Group {
-            if let period = level.blinkPeriod {
+            if let period = level.blinkPeriod, !reduceMotion {
                 TimelineView(.periodic(from: since, by: Dash.blinkHalf)) { ctx in
                     content.opacity(Dash.blinkDimmed(elapsed: ctx.date.timeIntervalSince(since), period: period) ? 0.15 : 1)
                 }
@@ -171,30 +186,62 @@ private extension View {
 
 // MARK: - status
 
-private struct StatusLine: View {
+/// One line of a fixed height, so that no message ever pushes the cards. While data comes in: the most important
+/// message, or "OBD" when there is none, and the read rate. Otherwise what the app is doing, and the message next to
+/// it. Whatever has more to say opens the details with a tap.
+private struct TopLine: View {
     @EnvironmentObject var model: AppModel
+    @Binding var dialog: DashboardView.Dialog?
+    @ScaledMetric(relativeTo: .subheadline) private var height = 44.0
 
     var body: some View {
         let d = model.dash
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle().fill(color(d.phase)).frame(width: 8, height: 8)
-            Text(text(d)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+        let notices = model.notices
+        HStack(spacing: 8) {
+            Circle().fill(color(d.phase)).frame(width: 8, height: 8).accessibilityHidden(true)
+            if let first = notices.first, d.phase == .live {
+                NoticeButton(notice: first, more: notices.count - 1) { dialog = .notices }
+            } else {
+                status(d)
+                if let first = notices.first {
+                    ViewThatFits(in: .horizontal) {
+                        NoticeButton(notice: first, more: notices.count - 1) { dialog = .notices }
+                        NoticeButton(notice: first, more: notices.count - 1, iconOnly: true) { dialog = .notices }
+                    }
+                }
+            }
             Spacer(minLength: 4)
-            if d.phase == .live { Text(String(format: "%.1f Hz", d.rtHz)) }
+            if d.phase == .live {
+                Text(String(format: "%.1f Hz", d.rtHz)).accessibilityLabel(String(format: "updated %.1f times per second", d.rtHz))
+            } else if d.phase == .scanning {
+                Button { model.cancelScan() } label: {
+                    Text("Cancel").fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Palette.blue)
+            }
         }
-        .font(.system(size: 13, weight: .medium))
-        .tracking(0.5)
-        .foregroundStyle(Palette.dim)
+        .font(.subheadline)
         .monospacedDigit()
+        .foregroundStyle(Palette.dim)
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(height: height)
     }
 
-    private func text(_ d: DashState) -> String {
-        switch d.phase {
-        case .waitingLink: return model.linkStatus
-        case .initializing: return "INIT ADAPTER…"
-        case .live: return "OBD"
-        case .noVehicle: return "NO RESPONSE · IGNITION OFF?"
-        case .scanning: return "SCANNING"
+    @ViewBuilder private func status(_ d: DashState) -> some View {
+        let s = model.status
+        if d.phase == .scanning, let scan = d.scan {
+            Button { dialog = .notices } label: {
+                Text("\(s.title) \(Int(scan.fraction * 100))%").frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            ProgressView(value: scan.fraction).tint(Palette.blue).frame(minWidth: 30).accessibilityHidden(true)
+        } else if s.detail != nil {
+            NoticeButton(notice: s) { dialog = .notices }.layoutPriority(1)
+        } else {
+            Text(s.title).layoutPriority(1)
         }
     }
 
@@ -208,68 +255,46 @@ private struct StatusLine: View {
     }
 }
 
-private struct Banners: View {
-    @EnvironmentObject var model: AppModel
+/// A message in the top line: symbol, a few words, and how many more there are.
+private struct NoticeButton: View {
+    let notice: Notice
+    var more = 0
+    var iconOnly = false
+    let open: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
-            if model.dash.mil == true {
-                banner("MIL ON · \(model.dash.dtcCount ?? 0) DTC", .red)
+        Button(action: open) {
+            HStack(spacing: 5) {
+                if let symbol = notice.level.symbol { Image(systemName: symbol) }
+                if !iconOnly { Text(notice.title).minimumScaleFactor(0.8) }
+                if more > 0 { Text("+\(more)") }
+                Image(systemName: "chevron.forward").imageScale(.small)
             }
-            if let days = model.signingDaysLeft, days <= 2 {
-                // Not "from Xcode": pressing Run there keeps the old expiry date, the script renews it.
-                banner(days < 1 ? "SIGNING EXPIRES TODAY · RUN phone-sync.sh --install ON THE MAC · DON'T DELETE THE APP"
-                                : "SIGNING: \(days) DAY\(days == 1 ? "" : "S") LEFT · RUN phone-sync.sh --install ON THE MAC", .orange)
-            }
-            if model.lowSpace { banner("STORAGE < 300 MB", .orange) }
-            if let b = model.banner {
-                Button { model.banner = nil } label: {
-                    HStack {
-                        Text(b).multilineTextAlignment(.leading)
-                        Spacer(minLength: 4)
-                        Image(systemName: "xmark").font(.system(size: 12, weight: .bold))
-                    }
-                }
-                .buttonStyle(.plain)
-                .modifier(BannerStyle(color: .blue))
-            }
+            .fontWeight(notice.level == .info ? .regular : .semibold)
+            .foregroundStyle(notice.level.color)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-    }
-
-    private func banner(_ text: String, _ color: Color) -> some View {
-        Text(text).frame(maxWidth: .infinity, alignment: .leading).modifier(BannerStyle(color: color))
+        .buttonStyle(.plain)
+        .accessibilityLabel(notice.title + (more > 0 ? ", \(more) more" : ""))
+        .accessibilityHint("Shows the details")
     }
 }
 
-private struct BannerStyle: ViewModifier {
-    let color: Color
-    func body(content: Content) -> some View {
-        content
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.75)))
-    }
-}
-
-private struct ScanBar: View {
-    @EnvironmentObject var model: AppModel
-    let scan: ScanProgress
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(scan.stage).lineLimit(1)
-                Spacer()
-                Text("\(Int(scan.fraction * 100))%").monospacedDigit()
-                Button("CANCEL") { model.cancelScan() }.padding(.leading, 6)
-            }
-            .font(.system(size: 14, weight: .medium))
-            ProgressView(value: scan.fraction).tint(Palette.blue)
+extension Notice.Level {
+    var color: Color {
+        switch self {
+        case .info: return Palette.text
+        case .warning: return Palette.orange
+        case .alarm: return Palette.red
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Palette.card))
+    }
+    var symbol: String? {
+        switch self {
+        case .info: return nil
+        case .warning: return "exclamationmark.triangle.fill"
+        case .alarm: return "engine.combustion.fill"
+        }
     }
 }
 
@@ -320,6 +345,22 @@ private struct GearCard: View {
             }
         }
         .frame(maxHeight: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Gear")
+        .accessibilityValue(spoken(letter: letter, number: number, locked: framed, stale: stale))
+    }
+
+    private func spoken(letter: String, number: String?, locked: Bool, stale: Bool) -> String {
+        var out = [letter == "—" ? "no reading" : [letter, number ?? ""].filter { !$0.isEmpty }.joined(separator: " ")]
+        if dash.gearDerived { out.append("estimated") }
+        if locked { out.append("converter locked") }
+        if stale, letter != "—" { out.append("not up to date") }
+        if let v = dash.voltage {
+            let old = dash.voltageAt.map { uptime - $0 > Dash.staleAfter } ?? true
+            let level = old ? "not up to date" : dash.battery == .ok ? "normal" : dash.battery == .warn ? "outside the normal range" : dash.battery == .low ? "far outside the normal range" : ""
+            out.append(String(format: "battery %.1f volts", v) + (level.isEmpty ? "" : ", " + level))
+        }
+        return out.joined(separator: ", ")
     }
 
     private func cell(_ s: String, font: CGFloat, color: Color, framed: Bool) -> some View {
@@ -351,6 +392,8 @@ private struct GearCard: View {
 
 private struct TempRow: View {
     let name: String
+    /// The name in full, for VoiceOver.
+    let spoken: String
     let reading: Reading?
     let scale: TempScale
     let uptime: Double
@@ -381,6 +424,12 @@ private struct TempRow: View {
             .padding(.bottom, 14)
         }
         .opacity(stale && reading != nil ? 0.4 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityValue(reading.map { r in
+            String(format: "%.0f degrees Celsius", r.value)
+                + (stale ? ", not up to date" : scale.alert(r.value) == .alarm ? ", far too hot" : scale.alert(r.value) == .warn ? ", too hot" : "")
+        } ?? "no reading")
     }
 }
 
@@ -529,6 +578,20 @@ private struct FuelRow: View {
             .padding(.bottom, 12)
         }
         .opacity(stale && litres != nil ? 0.4 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Fuel")
+        .accessibilityValue(spoken(litres: litres, alert: alert, stale: stale))
+    }
+
+    private func spoken(litres: Double?, alert: AlertLevel, stale: Bool) -> String {
+        guard let l = litres else { return "no reading" }
+        let p = Dash.fuelParts(litres: l), r = Dash.rangeParts(litres: l, l100: rangeL100)
+        var out = [String(format: "%.0f litres and %.0f in reserve", p.usable, p.reserve), "range \(r.usable) and \(r.reserve) kilometres",
+                   String(format: "worked out with %.1f litres per 100 kilometres", rangeL100)]
+        if let t = trip { out.append(String(format: "this trip %.1f", t)) }
+        if alert != .none { out.append(alert == .alarm ? "only the reserve left" : "low") }
+        if stale { out.append("not up to date") }
+        return out.joined(separator: ", ")
     }
 
     private func bottomLine(litres: Double?, unit: Bool) -> some View {
@@ -559,58 +622,58 @@ private struct FuelRow: View {
 
 // MARK: - controls
 
-private struct ControlBar: View {
-    @EnvironmentObject var model: AppModel
-    let open: (DashboardView.Dialog) -> Void
+/// The recording switch. Recording: red with the time since the file began. Waiting for the car: the switch is on, but
+/// nothing is being written, so it is not red.
+private struct RecordButton: View {
+    @ObservedObject var model: AppModel
+    @Binding var dialog: DashboardView.Dialog?
+    @State private var now = Date()
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button { if model.recording { open(.stop) } else { model.startNewRecording() } } label: {
-                HStack(spacing: 10) {
-                    Circle().fill(Color.white).frame(width: 12, height: 12)
-                    if model.recording, model.recordWaiting {
-                        Text("REC · WAITING")
-                    } else if model.recording, let start = model.recordStart {
-                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            Text("REC " + elapsed(from: start, to: ctx.date)).monospacedDigit()
-                        }
-                    } else {
-                        Text("REC")
-                    }
+        Group {
+            if model.recording, !model.recordWaiting, let start = model.recordStart {
+                Button { dialog = .stop } label: {
+                    Label(Self.elapsed(from: start, to: now), systemImage: "stop.fill").monospacedDigit()
                 }
-                .font(.system(size: 18, weight: .semibold))
-                .tracking(1)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(RoundedRectangle(cornerRadius: 16).fill(
-                    model.recording ? Palette.rec.opacity(model.recordWaiting ? 0.45 : 1) : Palette.control))
+                .prominentInBar()
+                .tint(.red)
+                .accessibilityLabel("Stop recording")
+                .accessibilityValue(Self.elapsed(from: start, to: now))
+            } else if model.recording {
+                Button { dialog = .stop } label: { Label("Waiting for car", systemImage: "stop.fill") }
+                    .accessibilityLabel("Stop recording")
+                    .accessibilityValue("Waiting for the car")
+            } else {
+                Button { model.startNewRecording() } label: { Label("Record", systemImage: "record.circle") }
             }
-            Button { open(.files) } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 54, height: 54)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Palette.control))
-            }
-            .accessibilityLabel("Share")
-            Menu {
-                Button { open(.scan) } label: { Label("Scan vehicle…", systemImage: "magnifyingglass") }
-                Button { open(.listen) } label: { Label("Listen to bus…", systemImage: "waveform") }
-                Button { model.reconnectAdapter() } label: { Label("Reconnect adapter", systemImage: "antenna.radiowaves.left.and.right") }
-                Button { open(.about) } label: { Label("About", systemImage: "info.circle") }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 54, height: 54)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Palette.control))
-            }
-            .accessibilityLabel("More")
         }
+        .labelStyle(.titleAndIcon)
+        .onReceive(tick) { now = $0 }
     }
 
-    private func elapsed(from: Date, to: Date) -> String {
+    private static func elapsed(from: Date, to: Date) -> String {
         let s = max(0, Int(to.timeIntervalSince(from)))
         return String(format: "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+    }
+}
+
+private extension View {
+    @ViewBuilder func prominentInBar() -> some View {
+        if #available(iOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
+    }
+}
+
+private struct MoreMenu: View {
+    @Binding var dialog: DashboardView.Dialog?
+
+    var body: some View {
+        Menu("More", systemImage: "ellipsis") {
+            Button("Scan vehicle…", systemImage: "magnifyingglass") { dialog = .scan }
+            Button("Listen to bus…", systemImage: "waveform") { dialog = .listen }
+            Button("Change adapter…", systemImage: "antenna.radiowaves.left.and.right") { dialog = .changeAdapter }
+            Divider()
+            Button("About", systemImage: "info.circle") { dialog = .about }
+        }
     }
 }

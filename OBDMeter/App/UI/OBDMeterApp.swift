@@ -12,8 +12,7 @@ struct OBDMeterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DashboardView()
-                .environmentObject(model)
+            DashboardView(model: model)
         }
     }
 }

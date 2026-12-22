@@ -103,11 +103,4 @@ struct MisfireLog: Codable, Equatable {
     static func summary(_ counts: [Int: Int], drive: String = "this drive") -> String {
         "Misfires, \(drive):" + (text(counts).map { " " + $0 } ?? " none")
     }
-
-    /// For the About page.
-    func about(day: (Double) -> String) -> String {
-        guard let s = since else { return "Misfires: not read yet" }
-        guard let t = Self.text(totals) else { return "Misfires: none since \(day(s))" }
-        return "Misfires since \(day(s)): \(t)" + (Self.text(drive).map { "; of these, this drive \($0)" } ?? "")
-    }
 }

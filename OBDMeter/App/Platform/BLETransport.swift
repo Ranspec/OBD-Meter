@@ -3,7 +3,7 @@ import Foundation
 
 /// What the app needs from a transport besides the byte pipe.
 protocol AdapterTransport: ByteTransport {
-    var onStatus: ((String) -> Void)? { get set }
+    var onStatus: ((Notice) -> Void)? { get set }
     /// A line for the recording: the link was lost, and why.
     var onEvent: ((String) -> Void)? { get set }
     func start()
@@ -20,7 +20,7 @@ extension EmulatorTransport: AdapterTransport {
 final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, CBPeripheralDelegate, @unchecked Sendable {
     var onReceive: ((Data) -> Void)?
     var onLinkChange: ((Bool) -> Void)?
-    var onStatus: ((String) -> Void)?
+    var onStatus: ((Notice) -> Void)?
     var onEvent: ((String) -> Void)?
 
     private let q = DispatchQueue(label: "obdmeter.ble")
@@ -76,7 +76,11 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         if changed { onLinkChange?(r) }
     }
 
-    private func status(_ s: String) { onStatus?(s) }
+    private func status(_ title: String) { onStatus?(Notice(title)) }
+    /// Something the user has to do something about.
+    private func problem(_ title: String, _ detail: String, action: Notice.Action? = nil) {
+        onStatus?(Notice(title, detail: detail, level: .warning, action: action))
+    }
 
     func start() {
         q.async { if self.central.state == .poweredOn { self.connectSavedOrScan() } }
@@ -86,7 +90,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         q.async {
             UserDefaults.standard.removeObject(forKey: Self.savedKey)
             UserDefaults.standard.removeObject(forKey: Self.savedNameKey)
-            if self.isLinkReady { self.onEvent?("Bluetooth link ended: “Reconnect adapter” chosen in the menu") }
+            if self.isLinkReady { self.onEvent?("Bluetooth link ended: “Change adapter” chosen") }
             if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
             self.peripheral = nil
             self.linkDown()
@@ -97,7 +101,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
     func reconnect() {
         q.async {
             guard let p = self.peripheral else { return }
-            self.status("RECONNECTING…")
+            self.status("Reconnecting…")
             // didDisconnect then issues a new pending connect.
             self.central.cancelPeripheralConnection(p)
         }
@@ -136,11 +140,11 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         }
         switch c.state {
         case .poweredOn: connectSavedOrScan()
-        case .poweredOff: status("BLUETOOTH OFF")
-        case .unauthorized: status("NO BLUETOOTH PERMISSION · SETTINGS → OBD METER → BLUETOOTH")
-        case .unsupported: status("BLE NOT SUPPORTED")
-        case .resetting: status("BLUETOOTH RESETTING…")
-        default: status("WAITING FOR BLUETOOTH…")
+        case .poweredOff: problem("Bluetooth is off", "Turn Bluetooth on in Control Center or in Settings. The app then connects by itself.")
+        case .unauthorized: problem("Bluetooth not allowed", "OBD Meter reaches the adapter over Bluetooth. Allow Bluetooth for this app in Settings.", action: .openSettings)
+        case .unsupported: problem("Bluetooth LE not supported", "This device cannot connect to the adapter.")
+        case .resetting: status("Bluetooth is restarting…")
+        default: status("Waiting for Bluetooth…")
         }
     }
 
@@ -156,7 +160,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             if p.state == .connected {
                 p.discoverServices(nil)
             } else {
-                status("CONNECTING \(p.name ?? "ADAPTER")…")
+                status("Connecting to \(p.name ?? "the adapter")…")
                 central.connect(p, options: nil)
             }
             return
@@ -166,7 +170,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             peripheral = p
             p.delegate = self
             searchStart = Date()
-            status("CONNECTING \(p.name ?? "ADAPTER")…")
+            status("Connecting to \(p.name ?? "the adapter")…")
             central.connect(p, options: nil)
             // If the saved adapter does not show up, also look for others.
             q.asyncAfter(deadline: .now() + 12) { [weak self] in
@@ -185,7 +189,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         let round = searchRound
         candidates = []
         if searchStart == nil { searchStart = Date() }
-        status("SEARCHING ADAPTER…")
+        status("Searching for the adapter…")
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate(round) }
     }
@@ -209,12 +213,14 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             // An adapter that is connected to another app (e.g. Car Scanner) stops advertising.
             let waited = Date().timeIntervalSince(searchStart ?? Date())
             if waited < 20 {
-                status("SEARCHING ADAPTER…")
+                status("Searching for the adapter…")
             } else if !candidates.isEmpty {
                 // Something OBD-like is in range, but not the saved adapter (nor one of its name).
-                status("SAVED ADAPTER NOT FOUND · ANOTHER OBD ADAPTER IS NEARBY: ⋯ → RECONNECT ADAPTER TO USE IT")
+                problem("Saved adapter not found", "The app keeps looking for it. Another OBD adapter is nearby; to use that one instead, change the adapter.",
+                        action: .changeAdapter)
             } else {
-                status("ADAPTER NOT FOUND · CHECK IT IS PLUGGED IN AND THE IGNITION IS ON · QUIT CAR SCANNER AND OTHER OBD APPS (ONE APP AT A TIME)")
+                problem("Adapter not found", "Check that it is plugged in and the ignition is on. Close Car Scanner and other OBD apps: "
+                        + "the adapter works with one app at a time. The app keeps looking.")
             }
             q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate(round) }
             return
@@ -225,7 +231,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         if let old = peripheral, old.identifier != best.p.identifier { central.cancelPeripheralConnection(old) }
         peripheral = best.p
         best.p.delegate = self
-        status("CONNECTING \(best.name)…")
+        status("Connecting to \(best.name)…")
         central.connect(best.p, options: nil)
     }
 
@@ -237,7 +243,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         let byService = services.contains { s in Self.knownLayouts.contains { $0.0 == s } }
         guard byName || byService else { return }
         if !candidates.contains(where: { $0.p.identifier == p.identifier }) {
-            candidates.append((p, rssi.intValue, name.isEmpty ? "OBD ADAPTER" : name))
+            candidates.append((p, rssi.intValue, name.isEmpty ? "OBD adapter" : name))
         }
         if !name.isEmpty { pendingName[p.identifier] = name }
     }
@@ -248,7 +254,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             scanning = false
         }
         failureLogged = false
-        status("IDENTIFYING \(p.name ?? "ADAPTER")…")
+        status("Checking \(p.name ?? "the adapter")…")
         p.discoverServices(nil)
     }
 
@@ -258,7 +264,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             onEvent?("Bluetooth connection to the adapter failed, trying again: " + LinkLoss.text(error))
         }
         guard c.state == .poweredOn else { return }      // connected again when Bluetooth is back on
-        status("CONNECT FAILED · RETRYING…")
+        status("Connection failed, trying again…")
         q.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self = self, self.peripheral === p, self.central.state == .poweredOn else { return }
             self.central.connect(p, options: nil)
@@ -273,7 +279,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         notifyChar = nil
         setReady(false)
         guard c.state == .poweredOn else { return }      // connected again when Bluetooth is back on
-        status("ADAPTER DISCONNECTED · WAITING…")
+        status("Adapter disconnected, waiting…")
         c.connect(p, options: nil)   // pending connect: completes whenever the adapter is back
     }
 
@@ -281,7 +287,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let services = p.services, !services.isEmpty else {
-            status("ADAPTER HAS NO USABLE SERVICE")
+            problem("Adapter not usable", "It offers no Bluetooth service.")
             return
         }
         for s in services { p.discoverCharacteristics(nil, for: s) }
@@ -307,7 +313,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
                 return
             }
         }
-        status("NO DATA CHANNEL ON ADAPTER")
+        problem("Adapter not usable", "It offers no data channel this app can use.")
     }
 
     private func use(_ p: CBPeripheral, notify: CBCharacteristic, write: CBCharacteristic) {
@@ -325,10 +331,10 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
                 UserDefaults.standard.set(name, forKey: Self.savedNameKey)
             }
             searchStart = nil
-            status("CONNECTED \(p.name ?? "ADAPTER")")
+            status("Connected to \(p.name ?? "the adapter")")
             setReady(true)
         } else {
-            status("CHANNEL OPEN FAILED · RETRYING…")
+            status("No data channel yet, trying again…")
             q.asyncAfter(deadline: .now() + 1) { p.setNotifyValue(true, for: c) }
         }
     }

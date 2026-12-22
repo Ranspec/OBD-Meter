@@ -208,6 +208,15 @@ final class RecordingStore: @unchecked Sendable {
         return f.string(from: d)
     }
 
+    /// The time in a file name made by `newURL`.
+    static func stampDate(in name: String) -> Date? {
+        guard let r = name.range(of: "[0-9]{8}-[0-9]{6}", options: .regularExpression) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        return f.date(from: String(name[r]))
+    }
+
     func newURL(prefix: String, ext: String = "csv") -> URL {
         var url = documents.appendingPathComponent("\(prefix)-\(RecordingStore.stamp()).\(ext)")
         var n = 2

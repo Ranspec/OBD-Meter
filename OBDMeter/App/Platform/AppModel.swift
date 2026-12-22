@@ -14,19 +14,22 @@ final class AppModel: ObservableObject {
             if dash.scan?.finished != true { lastScanResult = nil }   // a new scan or listen: its result shows even if it reads the same
             if let s = dash.scan, s.finished, let r = s.result, r != lastScanResult {
                 lastScanResult = r
-                banner = r
+                show(r)
             }
             island.sync(dash)
         }
     }
-    @Published var linkStatus = "STARTING…"
+    @Published var linkStatus = Notice("Starting…")
     /// The recording switch is on.
     @Published var recording = false
     /// Switch on, but no file open: the car has been silent for 30 minutes.
     @Published var recordWaiting = false
     @Published var recordStart: Date?
     @Published var recordFile: String?
-    @Published var banner: String?
+    /// A one-time message (a scan's result, a recording resumed), until its details have been looked at.
+    @Published private(set) var message: Notice?
+    /// It has only just come up: for a few seconds it is shown in front of everything else.
+    @Published private(set) var messageIsFresh = false
     @Published var signingDaysLeft: Int?
     @Published var lowSpace = false
 
@@ -37,7 +40,10 @@ final class AppModel: ObservableObject {
     private var session: RecordingSession?
     private var watchdog: Timer?
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
-    private var lastScanResult: String?
+    /// Not an answer to anything: gone by itself after those seconds, without having been opened.
+    private var messageIsPassing = false
+    private var messageTimer: Task<Void, Never>?
+    private var lastScanResult: Notice?
     /// The Dynamic Island (Live Activity) and its alerts.
     private let island = LiveIsland()
     /// The app is in the background (for the lines written into the recording when that changes).
@@ -119,20 +125,20 @@ final class AppModel: ObservableObject {
         let engine = self.engine
         s.onChange = { [weak self] in DispatchQueue.main.async { self?.refreshRecordingState() } }
         s.onNewFile = { engine.requestOnceReads() }
-        s.onNotice = { [weak self] text in DispatchQueue.main.async { self?.banner = text } }
+        s.onNotice = { [weak self] n in DispatchQueue.main.async { self?.show(n) } }
         session = s
         engine.setSink(s)
         refreshRecordingState()
     }
 
-    /// `note` goes into the file; `shown` (English) onto the main screen.
-    func stopRecording(note: String = "stopped by the user", shown: String? = nil) {
+    /// `note` goes into the file; `shown` onto the main screen.
+    func stopRecording(note: String = "stopped by the user", shown: Notice? = nil) {
         guard let s = session else { return }
         engine.setSink(nil)
         s.stop(note: note)
         session = nil
         refreshRecordingState()
-        if let shown { banner = shown }
+        if let shown { show(shown) }
     }
 
     private func refreshRecordingState() {
@@ -152,8 +158,8 @@ final class AppModel: ObservableObject {
         for b in bad {
             session?.event("Saved state \(b.file) could not be read. It was kept as \(b.keptAs), and the app started without it (daily copies are in Application Support/OBDMeter/backup)")
         }
-        banner = "SAVED STATE UNREADABLE: " + bad.map(\.file).joined(separator: ", ").uppercased()
-            + " · OLD FILE KEPT · STARTED WITHOUT IT"
+        show(Notice("Saved data not readable", detail: bad.map(\.file).joined(separator: ", ")
+            + " could not be read. The old file was kept, and the app started without it.", level: .warning))
     }
 
     private func recover() {
@@ -162,12 +168,73 @@ final class AppModel: ObservableObject {
         switch store.recover() {
         case .resume(let url, let m):
             startRecording(.resume(url, note: "recording resumed: App opened again (last heartbeat \(f.string(from: m.beat)))"), started: m.started)
-            banner = "REC RESUMED IN THE SAME FILE"
+            show(Notice("Recording resumed", detail: "It continues in the same file."), passing: true)
         case .waiting(let m, let closed):
             startRecording(.waiting(note: "recording switch still on after the App was opened again"), started: m.started)
-            if closed != nil { banner = "LAST FILE SAVED · NEW FILE STARTS WITH VEHICLE DATA" }
+            if closed != nil { show(Notice("Last recording saved", detail: "A new file starts as soon as the car sends data."), passing: true) }
         case .none:
             break
+        }
+    }
+
+    // MARK: messages
+
+    private func show(_ n: Notice, passing: Bool = false) {
+        message = n
+        messageIsFresh = true
+        messageIsPassing = passing
+        if UIApplication.shared.applicationState == .active { startMessageTimer() }
+    }
+
+    /// Counts only while the app is on the screen: a message that came up in the background still waits to be seen
+    /// (`scenePhaseChanged` starts it then).
+    private func startMessageTimer() {
+        messageTimer?.cancel()
+        messageTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self else { return }
+            if self.messageIsPassing { self.clearMessage() } else { self.messageIsFresh = false }
+        }
+    }
+
+    /// The details have been looked at.
+    func clearMessage() {
+        messageTimer?.cancel()
+        message = nil
+        messageIsFresh = false
+    }
+
+    /// What stays as long as it is true, and the one-time message, in the order they are shown in.
+    var notices: [Notice] {
+        var out: [Notice] = []
+        if dash.mil == true {
+            let n = dash.dtcCount ?? 0
+            out.append(Notice("Check engine · \(n) code\(n == 1 ? "" : "s")",
+                              detail: "The engine computer has switched the check engine light on and stores \(n) trouble code\(n == 1 ? "" : "s"). This app only reads; it cannot clear them.",
+                              level: .alarm))
+        }
+        if let days = signingDaysLeft, days <= 2 {
+            // Not "from Xcode": pressing Run there keeps the old expiry date, the script renews it.
+            out.append(Notice(days < 1 ? "App expires today" : "App expires in \(days) day\(days == 1 ? "" : "s")",
+                              detail: "Connect the iPhone to the Mac and run phone-sync.sh --install there. Don't delete the app: that deletes the recordings on the phone as well.",
+                              level: .warning))
+        }
+        if lowSpace {
+            out.append(Notice("Storage almost full", detail: "Less than 300 MB is free. Recording stops below 50 MB. Delete recordings you no longer need.", level: .warning))
+        }
+        return Notice.ordered(out, message: message, fresh: messageIsFresh)
+    }
+
+    /// What the app is doing, for the top line.
+    var status: Notice {
+        switch dash.phase {
+        case .waitingLink: return linkStatus
+        case .initializing: return Notice("Preparing the adapter…")
+        case .live: return Notice("OBD")
+        case .noVehicle:
+            return Notice("No answer from the car", detail: "The ignition is probably off. Reading starts by itself as soon as the car answers.")
+        case .scanning:
+            return Notice(dash.scan?.title ?? "Scanning", detail: (dash.scan.map { $0.stage + ". " } ?? "") + "The dashboard is paused meanwhile.")
         }
     }
 
@@ -176,7 +243,7 @@ final class AppModel: ObservableObject {
     func requestScan() { engine.requestScan() }
     func requestListen() { engine.requestListen() }
     func cancelScan() { engine.cancelScan() }
-    func reconnectAdapter() { transport.forgetAndRescan() }
+    func changeAdapter() { transport.forgetAndRescan() }
 
     // MARK: files
 
@@ -219,6 +286,7 @@ final class AppModel: ObservableObject {
             }
             endBackgroundTask()
             signingDaysLeft = Provisioning.daysLeft()
+            if messageIsFresh { startMessageTimer() }
             session?.checkGap()
             refreshRecordingState()
             island.sync(dash)       // on screen again: the island can be started
@@ -244,7 +312,7 @@ final class AppModel: ObservableObject {
         s.checkGap()
         if let free = store.freeBytes() {
             lowSpace = free < 300_000_000
-            if free < 50_000_000 { stopRecording(note: "phone storage low, ended automatically", shown: "REC STOPPED · STORAGE < 50 MB") }
+            if free < 50_000_000 { stopRecording(note: "phone storage low, ended automatically", shown: Notice("Recording stopped", detail: "Less than 50 MB of storage is free. Delete recordings you no longer need.", level: .warning)) }
         }
     }
 

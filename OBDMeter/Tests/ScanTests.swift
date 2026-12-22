@@ -124,7 +124,7 @@ func scanTests() async {
         engine.onState = { st in
             guard let s = st.scan else { return }
             if began == 0 { began = link.clock.t }
-            if s.finished && ended == 0 { ended = link.clock.t; result = s.result ?? "" }
+            if s.finished && ended == 0 { ended = link.clock.t; result = s.result.map { $0.title + ": " + ($0.detail ?? "") } ?? "" }
         }
         engine.requestListen()
         engine.stopAt = 150
@@ -139,7 +139,7 @@ func scanTests() async {
         check(sink.raws.contains { $0.ecu == "7E0" && $0.t > ended + 5 } && engine.state.rpm != nil, "listen only: normal reading resumes")
         check(!engine.listenRequested, "listen only: done once")
         if traffic {
-            check(result.hasPrefix("LISTEN DONE · 4 IDS · "), "busy plug: result on screen (\(result))")
+            check(result.hasPrefix("Listen finished: 4 IDs, "), "busy plug: result on screen (\(result))")
             check(took > 12 && took < 25, "busy plug with 4 IDs: 10 s + about a second per ID (got \(f1(took)))")
             check(rows.filter { $0.contains(",ATMA-ALL#") }.count >= 100 && !csv.contains("DATA ERROR"), "busy plug: the unfiltered bursts are in the file")
             for id in ["0B4", "2C4", "3B4", "620"] {
@@ -152,7 +152,7 @@ func scanTests() async {
             check(rates.contains("0B4 50/s") && rates.contains("620 50/s"), "busy plug: the rate of every ID is in the drive recording too")
             check(csv.contains("Unfiltered listen: heard") && csv.contains("Each ID on its own"), "busy plug: both summaries in the listen file")
         } else {
-            check(result == "LISTEN DONE · NO TRAFFIC AT THE PLUG", "silent plug: result on screen (\(result))")
+            check(result == "Listen finished: No traffic at the diagnostic plug.", "silent plug: result on screen (\(result))")
             check(took > 9.5 && took < 12.5, "silent plug: 10 s (got \(f1(took)))")
             check(rows.filter { $0.contains(",ATMA-ALL#") }.count == 5 && !rows.contains { $0.contains(",ATMA-0") }, "silent plug: five quiet slices, no single IDs")
             check(sink.events.contains("Unfiltered listen, 10 s: nothing heard at the plug"),

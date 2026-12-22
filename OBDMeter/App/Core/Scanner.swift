@@ -112,7 +112,7 @@ extension VehicleEngine {
         scanSink = rec
         sink?.event("Listening to the bus")
         func progress(_ f: Double) {
-            state.scan = ScanProgress(stage: "LISTENING TO BUS", fraction: max(0, min(1, f)))
+            state.scan = ScanProgress(title: "Listening", stage: "Listening to the bus", fraction: max(0, min(1, f)))
             publish(force: true)
         }
         func alive() -> Bool { !scanCancelled && !stopped && link.isConnected && consecutiveTimeouts < 3 }
@@ -163,10 +163,9 @@ extension VehicleEngine {
         scanSink = nil
         clearListenRequest()
         header = nil
-        let shown = !complete ? "LISTEN INCOMPLETE · PARTIAL RESULT SAVED"
-            : all.frames == 0 && all.overflows == 0 ? "LISTEN DONE · NO TRAFFIC AT THE PLUG"
-            : "LISTEN DONE · \(all.ids.count) IDS · \(all.frames) FRAMES"
-        state.scan = ScanProgress(stage: shown, fraction: 1, finished: true, result: shown)
+        state.scan = .done(!complete ? Notice("Listen incomplete", detail: "The partial result is saved.", level: .warning)
+            : all.frames == 0 && all.overflows == 0 ? Notice("Listen finished", detail: "No traffic at the diagnostic plug.")
+            : Notice("Listen finished", detail: "\(all.ids.count) IDs, \(all.frames) frames heard."))
         publish(force: true)
     }
 }
@@ -191,13 +190,13 @@ extension VehicleEngine {
         var notes: [String] = []
 
         func progress(_ stage: String, _ f: Double) {
-            state.scan = ScanProgress(stage: stage, fraction: max(0, min(1, f)))
+            state.scan = ScanProgress(title: "Scanning", stage: stage, fraction: max(0, min(1, f)))
             publish(force: true)
         }
         func alive() -> Bool { !scanCancelled && !stopped && link.isConnected && consecutiveTimeouts < 3 }
 
         // 1. Basic information.
-        progress("SCAN · BASIC INFO", 0.01)
+        progress("Basic information", 0.01)
         for c in ["ATI", "AT@1", "ATDP", "ATRV"] { _ = await exec(c, ecu: nil, record: c) }
         var m01: [String: [UInt8]] = [:]
         for ecu in [ECU.engine, ECU.trans] { m01[ecu.key] = await readBitmap(ecu, service: 0x01).sorted() }
@@ -214,7 +213,7 @@ extension VehicleEngine {
         }
 
         // 2. Listen to the bus for 2 s: IDs 700–7FF used by normal traffic are never transmitted on.
-        progress("SCAN · LISTENING TO BUS", 0.04)
+        progress("Listening to the bus", 0.04)
         var busyIDs = Set<UInt16>()
         var listened = false
         if alive(), await at("ATCF700"), await at("ATCM700") {
@@ -239,7 +238,7 @@ extension VehicleEngine {
             let cands = (0x700...0x7F7).map { UInt16($0) }.filter { $0 & 0x8 == 0 && !busyIDs.contains($0) }
             for (i, id) in cands.enumerated() {
                 guard alive() else { break }
-                if i % 4 == 0 { progress("SCAN · FIND ECU \(Hex.h3(id))", 0.05 + 0.10 * Double(i) / Double(cands.count)) }
+                if i % 4 == 0 { progress("Looking for ECUs: \(Hex.h3(id))", 0.05 + 0.10 * Double(i) / Double(cands.count)) }
                 let probe = ECU(id)
                 guard await setHeader(probe) else { continue }
                 let (_, p) = await exec("2101", ecu: probe)
@@ -262,14 +261,14 @@ extension VehicleEngine {
         // 4. ECUs behind the 750 gateway (extended addressing).
         var extFound: [UInt8] = []
         if alive() {
-            progress("SCAN · GATEWAY 750", 0.16)
+            progress("Asking the gateway 750", 0.16)
             header = nil
             if await at("ATCEA") {
                 extActive = nil
                 _ = await at("ATST19")
                 for ext in 0...255 {
                     guard alive() else { break }
-                    if ext % 8 == 0 { progress("SCAN · GATEWAY 750/\(Hex.h2(UInt8(ext)))", 0.16 + 0.08 * Double(ext) / 256) }
+                    if ext % 8 == 0 { progress("Asking the gateway 750/\(Hex.h2(UInt8(ext)))", 0.16 + 0.08 * Double(ext) / 256) }
                     let e = ECU(0x750, ext: UInt8(ext))
                     guard await setHeader(e) else {
                         notes.append("Extended addressing failed (\(lastFailedAT ?? "?")): 750 scan stopped")
@@ -303,7 +302,7 @@ extension VehicleEngine {
             for lid in 1...255 {
                 guard alive() else { break }
                 if lid % 8 == 1 {
-                    progress("SCAN · \(ecu.key) BLOCK \(lid)/255",
+                    progress("ECU \(ecu.key), block \(lid) of 255",
                              0.25 + 0.72 * (Double(k) + Double(lid) / 255) / Double(max(all.count, 1)))
                 }
                 let cmd = "21" + Hex.h2(UInt8(lid))
@@ -341,7 +340,7 @@ extension VehicleEngine {
 
         let complete = alive()
         if complete {
-            progress("SCAN · LISTENING TO BUS", 0.99)
+            progress("Listening to the bus", 0.99)
             if extActive != nil {
                 _ = await at("ATCEA")
                 _ = await at("ATFCSM0")
@@ -375,10 +374,9 @@ extension VehicleEngine {
         clearScanRequest()
         header = nil
         extActive = nil
-        let shown = complete
-            ? "SCAN DONE · \(results.count) ECU · \(summary.blockCount) BLOCKS"
-            : "SCAN INCOMPLETE · PARTIAL RESULT SAVED · READ PLAN UNCHANGED"
-        state.scan = ScanProgress(stage: shown, fraction: 1, finished: true, result: shown)
+        state.scan = .done(complete
+            ? Notice("Scan finished", detail: "\(results.count) ECUs answered with \(summary.blockCount) data blocks.")
+            : Notice("Scan incomplete", detail: "The partial result is saved. The reading plan is unchanged.", level: .warning))
         publish(force: true)
     }
 }

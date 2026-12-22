@@ -23,6 +23,9 @@ func recordTests() async {
         s.value("rpm", "680")
         let second = s.currentURL?.lastPathComponent
         check(!s.isWaiting && second != nil && second != first, "new file when the car is back")
+        let whole = Date(timeIntervalSince1970: 1_800_000_000)
+        check(RecordingStore.stampDate(in: "aurion-scan-" + RecordingStore.stamp(whole) + "-2.csv") == whole && RecordingStore.stampDate(in: "notes.csv") == nil,
+              "the time a file was opened is read back from its name")
         check(newFiles == 1, "one-time reads requested for the new file")
         s.stop(note: "test over")
         let t1 = (try? String(contentsOf: store.documents.appendingPathComponent(first), encoding: .utf8)) ?? ""

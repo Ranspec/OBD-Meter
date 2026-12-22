@@ -18,7 +18,7 @@ final class RecordingSession: RecordSink, @unchecked Sendable {
     let started: Date
     var onChange: (() -> Void)?
     var onNewFile: (() -> Void)?
-    var onNotice: ((String) -> Void)?
+    var onNotice: ((Notice) -> Void)?
 
     private let clock: () -> Date
     private let preamble: () -> [String]
@@ -151,14 +151,14 @@ final class RecordingSession: RecordSink, @unchecked Sendable {
             if let n = note { pre.append(n) }
         }
         guard let r = try? Recorder(url: url, preamble: pre, appending: appending, flushInterval: flushInterval) else {
-            actions.append { [weak self] in self?.onNotice?("CANNOT CREATE RECORDING FILE") }
+            actions.append { [weak self] in self?.onNotice?(Notice("Recording file not created", detail: "The phone could not create a new recording file.", level: .warning)) }
             return
         }
         let store = self.store
         let started = self.started
         let name = url.lastPathComponent
         r.onHeartbeat = { beat in store.writeMarker(.init(file: name, started: started, beat: beat)) }
-        r.onRecreated = { [weak self] in self?.onNotice?("RECORDING FILE WAS DELETED · RECREATED") }
+        r.onRecreated = { [weak self] in self?.onNotice?(Notice("Recording file recreated", detail: "The file was deleted while it was being recorded, so it was created again.", level: .warning)) }
         for l in pending { r.writeLine(l) }
         pending.removeAll()
         if let n = note { r.writeLine(Recorder.format(now, "evt", "", "", n, "")) }
