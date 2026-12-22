@@ -127,6 +127,7 @@ enum Palette {
     static let orange = Color(red: 1.0, green: 0.624, blue: 0.039)
     static let red = Color(red: 1.0, green: 0.271, blue: 0.227)
     static let blue = Color(red: 0.353, green: 0.663, blue: 1.0)
+    static let rec = Color(red: 0.788, green: 0.188, blue: 0.173)
     static let recWaiting = Color(red: 0.365, green: 0.11, blue: 0.106)
 
     /// P blue, R orange, N white, D green, S red.
@@ -200,14 +201,17 @@ private struct TopLine: View {
         let notices = model.notices
         HStack(spacing: 8) {
             Circle().fill(color(d.phase)).frame(width: 8, height: 8).accessibilityHidden(true)
-            if let first = notices.first, d.phase == .live {
+            // A message that has just come up (often the answer to a tap) takes the place of the status: next to it
+            // there is only room for a symbol.
+            if let first = notices.first, d.phase == .live || (model.messageIsFresh && d.phase != .scanning) {
                 NoticeButton(notice: first, more: notices.count - 1) { dialog = .notices }
             } else {
                 status(d)
                 if let first = notices.first {
                     ViewThatFits(in: .horizontal) {
                         NoticeButton(notice: first, more: notices.count - 1) { dialog = .notices }
-                        NoticeButton(notice: first, more: notices.count - 1, iconOnly: true) { dialog = .notices }
+                        // No room for the words: the symbol of the most serious one.
+                        NoticeButton(notice: notices.max { $0.level.rawValue < $1.level.rawValue } ?? first, iconOnly: true) { dialog = .notices }
                     }
                 }
             }
@@ -266,10 +270,14 @@ private struct NoticeButton: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 5) {
-                if let symbol = notice.level.symbol { Image(systemName: symbol) }
-                if !iconOnly { Text(notice.title).minimumScaleFactor(0.8) }
-                if more > 0 { Text("+\(more)") }
-                Image(systemName: "chevron.forward").imageScale(.small)
+                if iconOnly {
+                    Image(systemName: notice.level.symbol ?? "info.circle")
+                } else {
+                    if let symbol = notice.level.symbol { Image(systemName: symbol) }
+                    Text(notice.title).minimumScaleFactor(0.8)
+                    if more > 0 { Text("+\(more)") }
+                    Image(systemName: "chevron.forward").imageScale(.small)
+                }
             }
             .fontWeight(notice.level == .info ? .regular : .semibold)
             .foregroundStyle(notice.level.color)
@@ -389,6 +397,17 @@ private struct GearCard: View {
     }
 }
 
+private extension View {
+    /// The dash of a missing reading takes as much height as a figure: the card, and with it the gear card, does not
+    /// change its size when the first reading comes in.
+    func asHighAsAFigure() -> some View {
+        ZStack(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
+            Text("0").font(.system(size: 40, weight: .semibold)).hidden()
+            self
+        }
+    }
+}
+
 // MARK: - temperatures
 
 private struct TempRow: View {
@@ -414,7 +433,7 @@ private struct TempRow: View {
                             .animation(.easeInOut(duration: 0.8), value: r.value)
                             .blink(stale ? .none : scale.alert(r.value))
                     } else {
-                        Text("—").font(.system(size: 34, weight: .semibold)).foregroundStyle(Palette.dim)
+                        Text("—").font(.system(size: 34, weight: .semibold)).foregroundStyle(Palette.dim).asHighAsAFigure()
                     }
                     Text("°C").font(.system(size: 18, weight: .medium)).foregroundStyle(Palette.dim)
                 }
@@ -541,6 +560,7 @@ private struct FuelRow: View {
                             .font(.system(size: litres == nil ? 34 : 40, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(litres == nil ? Palette.dim : tint)
+                            .asHighAsAFigure()
                         Text("L").font(.system(size: 18, weight: .medium)).foregroundStyle(Palette.dim)
                         if let p = parts {
                             Text(String(format: "+%.0f", p.reserve))
@@ -635,25 +655,44 @@ private struct RecordButton: View {
         Group {
             if model.recording, !model.recordWaiting, let start = model.recordStart {
                 Button { dialog = .stop } label: {
-                    Label(Self.elapsed(from: start, to: now), systemImage: "stop.fill").monospacedDigit()
+                    face(Self.elapsed(from: start, to: now), "stop.fill").monospacedDigit().foregroundStyle(.white)
                 }
                 .prominentInBar()
-                .tint(.red)
+                .tint(Palette.rec)
                 .accessibilityLabel("Stop recording")
                 .accessibilityValue(Self.elapsed(from: start, to: now))
             } else if model.recording {
-                Button { dialog = .stop } label: { Label("REC · WAITING", systemImage: "circle.fill").foregroundStyle(.white) }
+                Button { dialog = .stop } label: { face(Self.waiting, "circle.fill").foregroundStyle(.white) }
                     .prominentInBar()
                     .tint(Palette.recWaiting)
                     .accessibilityLabel("Stop recording")
                     .accessibilityValue("Waiting for the car")
             } else {
-                Button { model.startNewRecording() } label: { Label("Record", systemImage: "record.circle") }
+                Button { model.startNewRecording() } label: { face("Record", "record.circle") }
             }
         }
-        .labelStyle(.titleAndIcon)
         .onReceive(tick) { now = $0 }
     }
+
+    /// Not a `Label`: the toolbar shows only the symbol of one, whatever its label style says (seen on the phone).
+    /// Always as wide as the longest text, so that the button keeps its size when its state changes.
+    private func face(_ text: String, _ symbol: String) -> some View {
+        ZStack {
+            row(Self.waiting, "circle.fill").hidden()
+            row(text, symbol)
+        }
+        .padding(.horizontal, 14)       // on top of the button's own: the text looked squeezed in
+        .fixedSize()
+    }
+
+    private func row(_ text: String, _ symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+            Text(text)
+        }
+    }
+
+    private static let waiting = "REC · WAITING"
 
     private static func elapsed(from: Date, to: Date) -> String {
         let s = max(0, Int(to.timeIntervalSince(from)))
@@ -678,5 +717,6 @@ private struct MoreMenu: View {
             Divider()
             Button("About", systemImage: "info.circle") { dialog = .about }
         }
+        .menuOrder(.fixed)      // opened upwards, the system would turn the order round
     }
 }

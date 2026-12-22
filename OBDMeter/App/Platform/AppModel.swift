@@ -332,6 +332,7 @@ final class AppModel: ObservableObject {
         }
         // Simulator: values out of range, to see the Dynamic Island warn and pop open.
         if let emu = (transport as? EmulatorTransport)?.emulator {
+            if args.contains("-ignitionOff") { emu.engineOff = { _ in true } }
             if args.contains("-hotCoolant") { emu.coolantTemp = { _ in 108 } }
             if args.contains("-hotATF") { emu.atfTemp = { _ in 117 } }
             if args.contains("-lowVolts") { emu.voltage = { _ in 12.5 } }
@@ -361,6 +362,11 @@ enum AppVersion {
 enum Provisioning {
     /// Days until the (free, 7-day) signing profile expires; nil in the simulator.
     static func daysLeft() -> Int? {
+        #if targetEnvironment(simulator)
+        // Launch argument "-previewSigning 2" (simulator): the reminder in the top line.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-previewSigning"), i + 1 < args.count { return Int(args[i + 1]) }
+        #endif
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url),
               let text = String(data: data, encoding: .isoLatin1),
