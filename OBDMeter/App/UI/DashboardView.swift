@@ -127,6 +127,7 @@ enum Palette {
     static let orange = Color(red: 1.0, green: 0.624, blue: 0.039)
     static let red = Color(red: 1.0, green: 0.271, blue: 0.227)
     static let blue = Color(red: 0.353, green: 0.663, blue: 1.0)
+    static let recWaiting = Color(red: 0.365, green: 0.11, blue: 0.106)
 
     /// P blue, R orange, N white, D green, S red.
     static func selector(_ s: String?) -> Color {
@@ -622,8 +623,8 @@ private struct FuelRow: View {
 
 // MARK: - controls
 
-/// The recording switch. Recording: red with the time since the file began. Waiting for the car: the switch is on, but
-/// nothing is being written, so it is not red.
+/// The recording switch. Recording: red with the time since the file began. Waiting for the car: dark red, so that it
+/// shows at a glance that the switch is on although nothing is being written yet.
 private struct RecordButton: View {
     @ObservedObject var model: AppModel
     @Binding var dialog: DashboardView.Dialog?
@@ -641,7 +642,9 @@ private struct RecordButton: View {
                 .accessibilityLabel("Stop recording")
                 .accessibilityValue(Self.elapsed(from: start, to: now))
             } else if model.recording {
-                Button { dialog = .stop } label: { Label("Waiting for car", systemImage: "stop.fill") }
+                Button { dialog = .stop } label: { Label("REC · WAITING", systemImage: "circle.fill").foregroundStyle(.white) }
+                    .prominentInBar()
+                    .tint(Palette.recWaiting)
                     .accessibilityLabel("Stop recording")
                     .accessibilityValue("Waiting for the car")
             } else {
