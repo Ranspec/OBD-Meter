@@ -11,7 +11,7 @@ final class AppModel: ObservableObject {
             if oldValue.phase != dash.phase { updateIdleTimer() }
             // The phase leaves "waiting for the link": the adapter has just been connected.
             if oldValue.phase == .waitingLink && dash.phase != .waitingLink { adapterConnected() }
-            if let s = dash.scan, !s.finished { lastScanResult = nil }   // a new scan or listen: its result shows even if it reads the same
+            if dash.scan?.finished != true { lastScanResult = nil }   // a new scan or listen: its result shows even if it reads the same
             if let s = dash.scan, s.finished, let r = s.result, r != lastScanResult {
                 lastScanResult = r
                 banner = r
@@ -53,6 +53,7 @@ final class AppModel: ObservableObject {
         link = ELM327Link(transport: t)
         engine = VehicleEngine(link: link, store: store)
         transport.onStatus = { [weak self] s in DispatchQueue.main.async { self?.linkStatus = s } }
+        transport.onEvent = { [weak self] s in DispatchQueue.main.async { self?.session?.event(s) } }
         engine.onState = { [weak self] s in DispatchQueue.main.async { self?.dash = s } }
         signingDaysLeft = Provisioning.daysLeft()
         recover()
@@ -82,10 +83,12 @@ final class AppModel: ObservableObject {
         session?.event(bg ? "App started: launched in the background by the system (most likely Bluetooth)" : "App started: opened by the user")
     }
 
-    /// iOS is about to end the app: the line goes to disk at once, then every island is ended (at most about 2 s).
+    /// iOS is about to end the app: the line and the fuel accounting go to disk at once, then every island is ended
+    /// (at most about 2 s).
     private func willTerminate() {
         session?.event("App about to be closed")
         session?.flush()
+        engine.saveBeforeExit()
         island.endAllBeforeExit()
     }
 
@@ -250,8 +253,9 @@ final class AppModel: ObservableObject {
         if args.contains("-autoRecord") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.startRecording(.new) }
         }
-        if args.contains("-autoScan") { engine.requestScan() }
-        if args.contains("-autoListen") { engine.requestListen() }
+        // (Not before the simulated adapter is connected, 0.8 s after the launch: a scan is refused without one.)
+        if args.contains("-autoScan") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.engine.requestScan() } }
+        if args.contains("-autoListen") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.engine.requestListen() } }
         // Simulator: a tank filled to the top (the float sits at its stop).
         if args.contains("-fullTank") { (transport as? EmulatorTransport)?.emulator.refuel = (at: 0, to: 70) }
         // Simulator: a car whose own traffic reaches the diagnostic plug (made-up IDs).

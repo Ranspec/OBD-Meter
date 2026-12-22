@@ -739,6 +739,7 @@ final class EmulatorTransport: ByteTransport, @unchecked Sendable {
     var onReceive: ((Data) -> Void)?
     var onLinkChange: ((Bool) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onEvent: ((String) -> Void)?
     private let q = DispatchQueue(label: "obdmeter.emulator")
     private var ready = false
     private var monitoring = false

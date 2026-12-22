@@ -4,6 +4,8 @@ import Foundation
 /// What the app needs from a transport besides the byte pipe.
 protocol AdapterTransport: ByteTransport {
     var onStatus: ((String) -> Void)? { get set }
+    /// A line for the recording: the link was lost, and why.
+    var onEvent: ((String) -> Void)? { get set }
     func start()
     func forgetAndRescan()
 }
@@ -19,6 +21,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
     var onReceive: ((Data) -> Void)?
     var onLinkChange: ((Bool) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onEvent: ((String) -> Void)?
 
     private let q = DispatchQueue(label: "obdmeter.ble")
     private var central: CBCentralManager!
@@ -27,7 +30,11 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
     private var notifyChar: CBCharacteristic?
     private var writeType: CBCharacteristicWriteType = .withResponse
     private var scanning = false
+    /// Counts the searches: the look at the candidates that belongs to an earlier one does nothing.
+    private var searchRound = 0
     private var searchStart: Date?
+    /// A connection that failed is written into the recording once, not at every retry (one every 2 s).
+    private var failureLogged = false
     private var candidates: [(p: CBPeripheral, rssi: Int, name: String)] = []
     /// Names heard while searching, by peripheral (the one that ends up connected is saved with its name).
     private var pendingName: [UUID: String] = [:]
@@ -79,12 +86,10 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         q.async {
             UserDefaults.standard.removeObject(forKey: Self.savedKey)
             UserDefaults.standard.removeObject(forKey: Self.savedNameKey)
+            if self.isLinkReady { self.onEvent?("Bluetooth link ended: “Reconnect adapter” chosen in the menu") }
             if let p = self.peripheral { self.central.cancelPeripheralConnection(p) }
             self.peripheral = nil
-            self.setReady(false)
-            self.writeChar = nil
-            self.notifyChar = nil
-            self.scanning = false
+            self.linkDown()
             self.startScan()
         }
     }
@@ -113,12 +118,25 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
 
     // MARK: central
 
+    /// Nothing of a connection or a search is left: the next connection looks up its channel anew, the next search
+    /// starts anew.
+    private func linkDown() {
+        writeChar = nil
+        notifyChar = nil
+        scanning = false
+        setReady(false)
+    }
+
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        if c.state != .poweredOn {
+            if isLinkReady { onEvent?("Bluetooth link lost: " + (c.state == .poweredOff ? "Bluetooth was switched off on the phone" : "the phone's Bluetooth is not available (state \(c.state.rawValue))")) }
+            linkDown()
+            candidates = []
+            if c.state.rawValue < CBManagerState.poweredOff.rawValue { peripheral = nil }
+        }
         switch c.state {
         case .poweredOn: connectSavedOrScan()
-        case .poweredOff:
-            setReady(false)
-            status("BLUETOOTH OFF")
+        case .poweredOff: status("BLUETOOTH OFF")
         case .unauthorized: status("NO BLUETOOTH PERMISSION · SETTINGS → OBD METER → BLUETOOTH")
         case .unsupported: status("BLE NOT SUPPORTED")
         case .resetting: status("BLUETOOTH RESETTING…")
@@ -163,11 +181,13 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
     private func startScan() {
         guard central.state == .poweredOn, !scanning else { return }
         scanning = true
+        searchRound += 1
+        let round = searchRound
         candidates = []
         if searchStart == nil { searchStart = Date() }
         status("SEARCHING ADAPTER…")
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
-        q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate() }
+        q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate(round) }
     }
 
     private func acceptable(_ c: (p: CBPeripheral, rssi: Int, name: String)) -> Bool {
@@ -178,8 +198,8 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
         return c.name.uppercased().contains(name.uppercased())
     }
 
-    private func pickCandidate() {
-        guard scanning, !isLinkReady else { return }
+    private func pickCandidate(_ round: Int) {
+        guard scanning, round == searchRound, !isLinkReady else { return }
         let sorted = candidates.filter(acceptable).sorted { a, b in
             let av = a.name.uppercased().contains("VEEPEAK"), bv = b.name.uppercased().contains("VEEPEAK")
             if av != bv { return av }
@@ -196,7 +216,7 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             } else {
                 status("ADAPTER NOT FOUND · CHECK IT IS PLUGGED IN AND THE IGNITION IS ON · QUIT CAR SCANNER AND OTHER OBD APPS (ONE APP AT A TIME)")
             }
-            q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate() }
+            q.asyncAfter(deadline: .now() + 3) { [weak self] in self?.pickCandidate(round) }
             return
         }
         searchStart = nil
@@ -227,23 +247,32 @@ final class BLETransport: NSObject, AdapterTransport, CBCentralManagerDelegate, 
             central.stopScan()
             scanning = false
         }
+        failureLogged = false
         status("IDENTIFYING \(p.name ?? "ADAPTER")…")
         p.discoverServices(nil)
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        if !failureLogged {
+            failureLogged = true
+            onEvent?("Bluetooth connection to the adapter failed, trying again: " + LinkLoss.text(error))
+        }
+        guard c.state == .poweredOn else { return }      // connected again when Bluetooth is back on
         status("CONNECT FAILED · RETRYING…")
         q.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self = self, self.peripheral === p else { return }
+            guard let self = self, self.peripheral === p, self.central.state == .poweredOn else { return }
             self.central.connect(p, options: nil)
         }
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         guard peripheral === p else { return }
+        // (Not a second line after "switched off on the phone": the link is no longer marked as up then.)
+        if isLinkReady { onEvent?("Bluetooth link lost: " + LinkLoss.text(error)) }
         writeChar = nil
         notifyChar = nil
         setReady(false)
+        guard c.state == .poweredOn else { return }      // connected again when Bluetooth is back on
         status("ADAPTER DISCONNECTED · WAITING…")
         c.connect(p, options: nil)   // pending connect: completes whenever the adapter is back
     }

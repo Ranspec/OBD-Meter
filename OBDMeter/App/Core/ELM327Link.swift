@@ -10,6 +10,27 @@ protocol ByteTransport: AnyObject {
     func reconnect()
 }
 
+/// Why the Bluetooth link to the adapter went down or did not come up, in words, for the recording. Takes the system's
+/// error as it comes (domain and number), so the core needs no Bluetooth framework.
+enum LinkLoss {
+    /// No error: the app itself ended the connection (CoreBluetooth gives a cause in every other case).
+    static func text(_ error: Error?) -> String {
+        guard let e = error as NSError? else { return "ended by the app" }
+        let code = "\(e.domain) \(e.code)"
+        guard e.domain == "CBErrorDomain", let words = names[e.code] else { return code }
+        return words + " (" + code + ")"
+    }
+
+    /// CoreBluetooth's CBError numbers that can come up here.
+    private static let names: [Int: String] = [
+        0: "unknown cause", 3: "not connected", 5: "cancelled",
+        6: "the adapter fell silent: out of range or without power",
+        7: "the adapter ended the connection",
+        10: "the connection failed", 11: "too many Bluetooth connections", 12: "the phone does not know this adapter any more",
+        14: "the adapter has dropped the pairing", 15: "encryption timed out",
+    ]
+}
+
 /// ELM327 command/response over a byte transport: one command in flight, answer ends at the '>' prompt.
 /// After a timeout the next command first re-synchronises (waits, discards, sends ATE0).
 final class ELM327Link: VehicleLink, @unchecked Sendable {

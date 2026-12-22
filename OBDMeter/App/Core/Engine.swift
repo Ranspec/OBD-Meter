@@ -99,6 +99,9 @@ final class VehicleEngine: @unchecked Sendable {
     private var _listenRequested = false
     private var _onceRequested = false
     private var _stopped = false
+    /// The fuel accounting as it stands, while the saved file is behind it (`saveBeforeExit` runs on another thread
+    /// than the read loop). nil: nothing new since the last save.
+    private var _unsavedEconomy: FuelEconomy?
 
     var state = DashState()
     var header: ECU?
@@ -241,6 +244,7 @@ final class VehicleEngine: @unchecked Sendable {
         self.startLog = store?.loadStartLog() ?? StartLog()
         state.misfires = misfires
         updateFuelState()
+        _unsavedEconomy = nil       // just read from the file
     }
 
     // MARK: thread-safe controls
@@ -267,6 +271,52 @@ final class VehicleEngine: @unchecked Sendable {
     var scanRequested: Bool { locked { _scanRequested } }
     var scanCancelled: Bool { locked { _scanCancel } }
     func clearScanRequest() { locked { _scanRequested = false; _scanCancel = false } }
+
+    /// The app is about to be closed: what was burned and driven since the last save (at most a minute) goes into
+    /// the file now. Callable from any thread.
+    func saveBeforeExit() {
+        if let e = locked({ _unsavedEconomy }) { store?.saveEconomy(e) }
+    }
+    func markEconomyUnsaved() { locked { _unsavedEconomy = economy } }
+    func markEconomySaved() { locked { _unsavedEconomy = nil } }
+
+    /// Why a scan or a listen cannot begin.
+    enum ScanRefusal {
+        case adapterNotConnected, carSilent
+
+        /// For the main screen.
+        var shown: String {
+            switch self {
+            case .adapterNotConnected: return "ADAPTER NOT READY"
+            case .carSilent: return "NO RESPONSE FROM THE CAR · SWITCH THE IGNITION ON AND TRY AGAIN"
+            }
+        }
+        /// For the recording.
+        var text: String {
+            switch self {
+            case .adapterNotConnected: return "the adapter is not ready"
+            case .carSilent: return "no answer from the car"
+            }
+        }
+    }
+
+    func refuseScanRequest(_ why: ScanRefusal) {
+        let asked: String? = locked {
+            guard _scanRequested || _listenRequested else { return nil }
+            let what = _scanRequested ? "Scan" : "Listen"
+            _scanRequested = false
+            _listenRequested = false
+            _scanCancel = false
+            return what
+        }
+        guard let what = asked else { return }
+        // Without the result of an earlier scan first, so that the same refusal twice is shown twice.
+        state.scan = nil
+        event("\(what) not started: \(why.text)")
+        let shown = "\(what.uppercased()) NOT STARTED · \(why.shown)"
+        state.scan = ScanProgress(stage: shown, fraction: 1, finished: true, result: shown)
+        publish(force: true)
+    }
 
     var stopped: Bool {
         if locked({ _stopped }) || Task.isCancelled { return true }
@@ -295,6 +345,7 @@ final class VehicleEngine: @unchecked Sendable {
                     sink?.event("Waiting for the Bluetooth link")
                 }
                 setPhase(.waitingLink)
+                refuseScanRequest(.adapterNotConnected)
                 header = nil
                 extActive = nil
                 await link.sleep(0.5)
@@ -311,6 +362,7 @@ final class VehicleEngine: @unchecked Sendable {
             setPhase(.initializing)
             guard await initAdapter() else {
                 if link.isConnected { noteAdapterFailure() }
+                refuseScanRequest(.adapterNotConnected)
                 await link.sleep(2)
                 continue
             }
@@ -328,6 +380,7 @@ final class VehicleEngine: @unchecked Sendable {
             }
             await startSession()
             await pollLoop()
+            saveEconomy()       // the link is gone, the adapter hangs, a scan begins: nothing more is counted for now
             if link.isConnected && consecutiveTimeouts >= 3 { noteAdapterFailure() }
         }
         publish(force: true)
@@ -428,6 +481,7 @@ final class VehicleEngine: @unchecked Sendable {
                 event("No answer from the car (ignition not on?), waiting")
                 announced = true
             }
+            refuseScanRequest(.carSilent)
             publish(force: true)
             guard await waitBeforeProbe(since: since) else { return false }
         }
@@ -496,7 +550,8 @@ final class VehicleEngine: @unchecked Sendable {
                 event("Bluetooth disconnected")
                 return
             }
-            if scanRequested || listenRequested { return }
+            // (While the car is silent the request is settled below: the car is asked once more, then it is refused.)
+            if !offline, scanRequested || listenRequested { return }
             if consecutiveTimeouts >= 3 {
                 event("Adapter not answering, re-initialising")
                 return
@@ -516,8 +571,9 @@ final class VehicleEngine: @unchecked Sendable {
                     economySessionStarted()
                     sched.resume(now: link.now())
                     resetMode()
-                } else if !(await waitBeforeProbe(since: offlineSince)) {
-                    continue
+                } else {
+                    refuseScanRequest(.carSilent)
+                    if !(await waitBeforeProbe(since: offlineSince)) { continue }
                 }
                 periodic(sched)
                 continue
@@ -565,6 +621,7 @@ final class VehicleEngine: @unchecked Sendable {
                 setPhase(.noVehicle)
                 event("No answer from the car (engine switched off?), probing every 2 s for now")
                 misfireDriveEnded()
+                saveEconomy()
                 engineStartWall = nil
                 startBlockDue = nil
             }

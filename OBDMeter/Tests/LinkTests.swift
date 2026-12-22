@@ -81,4 +81,97 @@ func linkTests() async {
         check(early0A == 4 && later0A == 0 && all03 >= 6, "service 0A not answered: not asked again on this connection (03 still every 10 min)")
         check(sink.stats.last?.contains("disabled=2") == true, "the two 0A reads are counted as switched off")
     }
+
+    section("A scan or a listen asked for while the car is silent is refused, not kept for the next ignition on")
+    do {
+        PlanBuilder.focus = .daily
+        defer { PlanBuilder.focus = .all }
+        let link = SimLink()
+        // Silent from the app's start until 300 s; ignition off again 600–2000 s; the Bluetooth link down 2200–2230 s.
+        link.emu.engineOff = { $0 < 300 || ($0 >= 600 && $0 < 2000) }
+        link.downWindows = [(2200, 2230)]
+        let engine = VehicleEngine(link: link, store: nil)
+        let sink = TestSink(link.clock)
+        engine.setSink(sink)
+        // (Asked at, what); the last one the moment the link is gone.
+        var toAsk: [(at: Double, scan: Bool)] = [(20, true), (200, false), (610, true), (1500, true), (1520, true), (2200, true)]
+        var asked: [Double] = []
+        var refused: [(t: Double, text: String)] = []
+        var cleared = true, scanningAt: [Double] = []
+        engine.onState = { st in
+            let t = link.clock.t
+            if let next = toAsk.first, t >= next.at {
+                toAsk.removeFirst()
+                asked.append(t)
+                next.scan ? engine.requestScan() : engine.requestListen()
+            }
+            if st.phase == .scanning { scanningAt.append(t) }
+            // The main screen shows a result when it is new: `scan` was nil or unfinished in between.
+            if let r = st.scan?.result { if cleared { refused.append((t, r)) }; cleared = false } else { cleared = true }
+        }
+        engine.stopAt = 2400
+        await engine.runForever()
+        for (a, r) in zip(asked, refused) { print("  asked at \(f1(a)) s, \(f1(r.t - a)) s later: \(r.text)") }
+        check(refused.count == 6, "every request is answered on the screen, the same answer twice included (got \(refused.count) of 6)")
+        check(zip(asked, refused).allSatisfy { $1.t - $0 >= 0 && $1.t - $0 < 10 }, "the answer comes within 10 s")
+        check(refused.map { $0.text.hasPrefix("SCAN NOT STARTED") } == [true, false, true, true, true, true] && refused.dropFirst().first?.text.hasPrefix("LISTEN NOT STARTED") == true,
+              "the answer names what was asked for")
+        check(refused.prefix(5).allSatisfy { $0.text.contains("NO RESPONSE FROM THE CAR") } && refused.last?.text.contains("ADAPTER NOT READY") == true, "and why")
+        check(scanningAt.isEmpty && !engine.scanRequested && !engine.listenRequested, "no scan begins later by itself (\(scanningAt.count) states in scan)")
+        check(sink.events.filter { $0.contains("not started: ") }.count == 6, "the refusals are in the recording")
+        let live = sink.raws.filter { $0.cmd.hasPrefix("010C0D") && $0.data.hasPrefix("7E8") }
+        check(live.contains { $0.t > 300 && $0.t < 320 } && live.contains { $0.t > 2000 && $0.t < 2020 }, "reading starts as usual at the next ignition on")
+        let quietBus = sink.raws.filter { $0.ecu != "ELM" && $0.t > 750 && $0.t < 1990 }
+        print("  requests to the car while it was silent (750–1990 s, asked twice): \(quietBus.count)")
+        check(quietBus.count <= 4, "the car is asked once more per request, nothing else")
+    }
+
+    section("The fuel accounting is saved when the car goes silent, when the link is lost and when the app is closed")
+    do {
+        PlanBuilder.focus = .daily
+        defer { PlanBuilder.focus = .all }
+        func same(_ a: FuelEconomy, _ b: FuelEconomy?) -> Bool {
+            guard let b = b else { return false }
+            return abs(a.burned - b.burned) < 1e-6 && abs(a.tripKm - b.tripKm) < 1e-6 && abs(a.tripLitres - b.tripLitres) < 1e-6
+        }
+        for (name, at, cut) in [("ignition off", 620.0, false), ("ignition off", 655, false), ("link lost", 620, true), ("link lost", 655, true)] {
+            let dir = "eco-\(cut)-\(Int(at))"
+            let link = SimLink()
+            let store = RecordingStore(documents: tmp.appendingPathComponent("d" + dir), support: tmp.appendingPathComponent("s" + dir))
+            let engine = VehicleEngine(link: link, store: store)
+            engine.setSink(TestSink(link.clock))
+            if cut { link.downWindows = [(at, 9999)] } else { link.emu.engineOff = { $0 >= at } }
+            engine.stopAt = at + 20
+            await engine.runForever()
+            let file = store.loadEconomy()
+            print(String(format: "  %@ at %.0f s: burned %.4f L, in the file %.4f L; trip %.3f km, in the file %.3f km", name, at,
+                         engine.economy.burned, file?.burned ?? -1, engine.economy.tripKm, file?.tripKm ?? -1))
+            check(engine.economy.burned > 0.1 && same(engine.economy, file), "\(name) at \(Int(at)) s: the file has everything")
+        }
+        // The app closed in the middle of a drive: only `saveBeforeExit` is called, from another thread.
+        let link = SimLink()
+        let store = RecordingStore(documents: tmp.appendingPathComponent("deco-exit"), support: tmp.appendingPathComponent("seco-exit"))
+        let engine = VehicleEngine(link: link, store: store)
+        engine.setSink(TestSink(link.clock))
+        var behind = false, saved = false, checked = false
+        engine.onState = { _ in
+            guard !checked, link.clock.t >= 655 else { return }
+            checked = true
+            behind = !same(engine.economy, store.loadEconomy())
+            engine.saveBeforeExit()
+            saved = same(engine.economy, store.loadEconomy())
+        }
+        engine.stopAt = 660
+        await engine.runForever()
+        check(checked && behind && saved, "app closed while driving: the file was behind (\(behind)) and has everything after `saveBeforeExit` (\(saved))")
+    }
+
+    section("The reason of a lost Bluetooth link in words")
+    do {
+        func cb(_ code: Int) -> NSError { NSError(domain: "CBErrorDomain", code: code) }
+        check(LinkLoss.text(cb(6)) == "the adapter fell silent: out of range or without power (CBErrorDomain 6)", "timeout: \(LinkLoss.text(cb(6)))")
+        check(LinkLoss.text(cb(7)) == "the adapter ended the connection (CBErrorDomain 7)", "ended by the adapter: \(LinkLoss.text(cb(7)))")
+        check(LinkLoss.text(cb(99)) == "CBErrorDomain 99" && LinkLoss.text(NSError(domain: "CBATTErrorDomain", code: 6)) == "CBATTErrorDomain 6", "an unknown number or domain is given as it is")
+        check(LinkLoss.text(nil) == "ended by the app", "no error: the app ended it")
+    }
 }

@@ -20,6 +20,8 @@ extension VehicleEngine {
         }
         let began = link.now()
         while !stopped && link.isConnected {
+            // A scan was asked for: the car is asked once more right away, and the scan refused if it stays silent.
+            if scanRequested || listenRequested { return true }
             guard await watchVoltage() else { return false }
             let now = link.now()
             guard let v = state.voltage, let at = state.voltageAt, now - at < 1 else {

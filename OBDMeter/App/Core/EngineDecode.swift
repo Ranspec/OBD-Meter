@@ -301,8 +301,7 @@ extension VehicleEngine {
     func checkParkDone() {
         guard pMode, !modeLoose, !state.parkDone, economy.level.readEnough else { return }
         state.parkDone = true
-        store?.saveEconomy(economy)
-        lastEconomySave = link.now()
+        saveEconomy()
         publish(force: true)
     }
 
@@ -394,6 +393,13 @@ extension VehicleEngine {
         state.economy = economy.average
         state.economyKm = economy.windowKm
         state.lastFill = economy.fills.last
+        markEconomyUnsaved()
+    }
+
+    func saveEconomy() {
+        lastEconomySave = link.now()
+        store?.saveEconomy(economy)
+        markEconomySaved()
     }
 
     /// Writes what the fuel accounting did into the recording and saves its state
@@ -417,11 +423,7 @@ extension VehicleEngine {
             }
         }
         updateFuelState()
-        let now = link.now()
-        if save || !events.isEmpty || now - lastEconomySave >= 60 {
-            lastEconomySave = now
-            store?.saveEconomy(economy)
-        }
+        if save || !events.isEmpty || link.now() - lastEconomySave >= 60 { saveEconomy() }
     }
 
     static func refuelText(_ f: FuelEconomy.Fill) -> String {

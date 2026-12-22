@@ -217,8 +217,9 @@ private struct Banners: View {
                 banner("MIL ON · \(model.dash.dtcCount ?? 0) DTC", .red)
             }
             if let days = model.signingDaysLeft, days <= 2 {
-                banner(days < 1 ? "SIGNING EXPIRES TODAY · REINSTALL FROM XCODE · DON'T DELETE THE APP"
-                                : "SIGNING: \(days) DAY\(days == 1 ? "" : "S") LEFT · REINSTALL FROM XCODE", .orange)
+                // Not "from Xcode": pressing Run there keeps the old expiry date, the script renews it.
+                banner(days < 1 ? "SIGNING EXPIRES TODAY · RUN phone-sync.sh --install ON THE MAC · DON'T DELETE THE APP"
+                                : "SIGNING: \(days) DAY\(days == 1 ? "" : "S") LEFT · RUN phone-sync.sh --install ON THE MAC", .orange)
             }
             if model.lowSpace { banner("STORAGE < 300 MB", .orange) }
             if let b = model.banner {
